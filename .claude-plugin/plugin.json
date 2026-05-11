@@ -1,0 +1,24 @@
+{
+  "name": "llm-protocol-router",
+  "version": "0.1.0",
+  "description": "Protocol-agnostic LLM client for Python. Unified interface routes to OpenAI-compatible (/v1/chat/completions) or Anthropic Messages-compatible (/v1/messages) endpoints. Ships a Claude Code skill that one-shot integrates AI model access into any Python project.",
+  "author": {
+    "name": "Tian"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/xtianowner/llm-protocol-router",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xtianowner/llm-protocol-router.git"
+  },
+  "keywords": [
+    "llm",
+    "openai",
+    "anthropic",
+    "claude",
+    "python",
+    "ai",
+    "model-router",
+    "adapter"
+  ]
+}
