@@ -8,6 +8,7 @@ from .config import Config, ProviderSpec, RoleSpec, load_config
 from .errors import (
     AIClientError,
     ConfigError,
+    MissingEnvVarError,
     ProviderError,
     UnsupportedProtocolError,
 )
@@ -26,8 +27,9 @@ __all__ = [
     "StreamChunk",
     "AIClientError",
     "ConfigError",
+    "MissingEnvVarError",
     "ProviderError",
     "UnsupportedProtocolError",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

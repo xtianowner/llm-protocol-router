@@ -23,23 +23,47 @@
 
 ## 安装
 
+发布到 PyPI 后：
+
 ```bash
 pip install llm-protocol-router
+```
+
+发布前（以及任何想用最新 `main` 的时候），直接从 GitHub 装：
+
+```bash
+pip install git+https://github.com/xtianowner/llm-protocol-router.git
 ```
 
 ## 60 秒上手
 
 ```bash
-curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/templates/.env.example
-curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/templates/models.yaml
-mv .env.example .env
-# 编辑 .env / models.yaml，填入实际 key + 裁剪 provider
+# 1. 安装（见上）
+pip install git+https://github.com/xtianowner/llm-protocol-router.git
+
+# 2. 把模板脚手架到当前目录：从已安装的包里复制 models.yaml + .env
+#    （由 .env.example 生成），并把 .env 追加进 .gitignore
+llm-protocol-router init
+
+# 3. 编辑 .env / models.yaml，填入实际 key + 裁剪 provider
+$EDITOR .env
+$EDITOR models.yaml
+
+# 4. 跑起来（默认 reasoning 角色只需 ANTHROPIC_API_KEY）
 python -c "
 from llm_protocol_router import ChatClient, Message
-c = ChatClient(role='fast')
+c = ChatClient(role='reasoning')
 print(c.chat([Message(role='user', content='hi')]).content)
 "
 ```
+
+> **降级方案（不安装）：** 同一份模板也在包内
+> `src/llm_protocol_router/templates/`；跑不了 CLI 时可直接从仓库拉：
+> ```bash
+> curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/src/llm_protocol_router/templates/.env.example
+> curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/src/llm_protocol_router/templates/models.yaml
+> mv .env.example .env
+> ```
 
 ## 用法
 
@@ -89,13 +113,59 @@ if resp.tool_calls:
     resp = client.chat(messages, tools=[weather])
 ```
 
+### 结构化输出（仅 OpenAI 兼容侧）
+
+```python
+resp = client.chat(
+    [Message(role="user", content="用 JSON 列出 3 种水果。")],
+    response_format={"type": "json_object"},
+)
+```
+
+Anthropic Messages 协议没有对应开关 —— 用 prompt 约束输出，或把该角色路由到 OpenAI 协议的 provider。
+
+## 配置
+
+`models.yaml`：
+
+```yaml
+roles:
+  reasoning:
+    provider: anthropic_official
+    model: claude-opus-4-8
+    max_tokens: 4096
+
+  fast:
+    provider: deepseek
+    model: deepseek-chat
+    temperature: 0.3
+
+providers:
+  anthropic_official:
+    protocol: anthropic
+    base_url: https://api.anthropic.com
+    api_key_env: ANTHROPIC_API_KEY
+
+  deepseek:
+    protocol: openai
+    base_url: ${DEEPSEEK_BASE_URL}
+    api_key_env: DEEPSEEK_API_KEY
+```
+
+规则：
+
+- `api_key_env` 指向环境变量名 —— **密钥永远不写进 YAML**
+- 非密钥字段支持 `${ENV_VAR}` 替换（`base_url` 很好用）
+- `protocol` 只能是 `openai` 或 `anthropic` 之一
+- role 里除 `provider` / `model` 之外的任何字段都会作为参数透传给 SDK 调用（`temperature`、`max_tokens`、`top_p`……）
+
 ### 切换模型 / 跨协议混用
 
 ```yaml
 roles:
   reasoning:
     provider: bedrock_claude       # Anthropic 协议 + AWS Bedrock
-    model: anthropic.claude-opus-4-7
+    model: anthropic.claude-opus-4-8
   fast:
     provider: deepseek             # OpenAI 协议 + DeepSeek
     model: deepseek-chat
@@ -115,9 +185,51 @@ roles:
 
 详见 [`LESSONS.md`](./LESSONS.md)，里面记录了否定过的设计方案及原因。
 
-## Claude Code skill
+## Agent 集成
 
-仓库自带 [Claude Code](https://github.com/anthropics/claude-code) skill（`skills/llm-protocol-router/SKILL.md`）+ plugin 描述（`.claude-plugin/plugin.json`）。Claude Code 用户把本仓库装成 plugin，就能用一句"帮我集成 AI 模型"让 Claude 自动复制模板、写 `.env` + `models.yaml`、生成可跑示例。
+仓库为编码 agent 提供了一等支持，能帮你把 router 接进项目。两条交付通道，保持同步：
+
+### Claude Code（plugin + skill）
+
+本仓库是一个可安装的 [Claude Code](https://github.com/anthropics/claude-code) plugin（`skills/llm-protocol-router/SKILL.md` + `.claude-plugin/plugin.json`，登记在 `marketplace.json` 里）。从 marketplace 安装：
+
+```text
+/plugin marketplace add xtianowner/llm-protocol-router
+/plugin install llm-protocol-router
+```
+
+然后对 Claude 说一句"帮我集成 AI 模型"—— 它会跑 `llm-protocol-router init`、写好 `.env` + `models.yaml`、生成可跑示例。
+
+### Codex
+
+用 [Codex](https://github.com/openai/codex)？把仓库根目录的 `AGENTS.md` 放进你的项目即可。它给 agent 的是与 Claude Code skill 同一套打法 —— 协议模型、role/`models.yaml` 约定、SDK 逃生口、以及 `init` 后填 `.env` 的脚手架流程 —— 这样 Codex 不用你重新解释设计就能接入 router。
+
+## 项目结构
+
+```
+.
+├── src/llm_protocol_router/
+│   ├── client.py            # ChatClient
+│   ├── config.py            # .env + models.yaml 加载
+│   ├── types.py             # Message, Tool, ToolCall, ChatResponse, StreamChunk
+│   ├── errors.py            # AIClientError 异常体系
+│   ├── cli.py               # `llm-protocol-router init`
+│   ├── templates/           # .env.example, models.yaml（随 wheel 一起发布）
+│   └── adapters/
+│       ├── base.py
+│       ├── openai_compat.py
+│       └── anthropic_compat.py
+├── examples/                # hello_ai.py
+├── tests/                   # 全部 mock，无需 API key（数量见 CI badge）
+├── skills/llm-protocol-router/SKILL.md
+├── AGENTS.md                # Codex 打法
+├── marketplace.json         # Claude Code plugin marketplace 入口
+└── .claude-plugin/plugin.json
+```
+
+## 贡献
+
+见 [CONTRIBUTING.md](./CONTRIBUTING.md)。Issue / PR 欢迎 —— 请聚焦在 protocol-router 的范围内。完整文档以英文 [README](./README.md) 为准。
 
 ## License
 

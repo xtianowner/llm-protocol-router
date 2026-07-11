@@ -1,0 +1,2 @@
+recursive-include src/llm_protocol_router/templates *
+include src/llm_protocol_router/templates/.env.example

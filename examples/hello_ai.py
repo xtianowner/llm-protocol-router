@@ -1,13 +1,14 @@
 """最小可跑 demo：验证 llm_protocol_router 接入是否闭环。
 
 跑法：
-    python examples/hello_ai.py                # 用默认角色 fast
-    python examples/hello_ai.py reasoning      # 指定角色
+    python examples/hello_ai.py                # 用默认角色 reasoning
+    python examples/hello_ai.py fast           # 指定角色
 
 前置：
-    1. 安装：pip install ai-model-client（或本地 -e 安装本模块）
-    2. 复制：cp .env.example .env 并填 key
-    3. 复制：cp models.yaml.example models.yaml（按需裁剪）
+    1. 安装（已发布后）：pip install llm-protocol-router
+       发布前 / pre-publish：pip install git+https://github.com/xtianowner/llm-protocol-router.git
+    2. 脚手架：llm-protocol-router init        # 生成 models.yaml 与 .env
+    3. 编辑 .env，填入 ANTHROPIC_API_KEY（默认 reasoning 角色只需这一个）
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from llm_protocol_router import ChatClient, Message
 
 
 def main() -> None:
-    role = sys.argv[1] if len(sys.argv) > 1 else "fast"
+    role = sys.argv[1] if len(sys.argv) > 1 else "reasoning"
     client = ChatClient(role=role)
     print(f"[role={role}] protocol={client.protocol} model={client.model}")
 

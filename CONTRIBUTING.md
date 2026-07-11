@@ -28,7 +28,8 @@ pip install -e ".[dev]"
 pytest -xvs
 ```
 
-All 52 tests should pass with no API keys (everything is mocked).
+The whole suite should pass with no API keys (everything is mocked); the live
+count is whatever the [Tests badge](README.md) reports.
 
 ## PR checklist
 

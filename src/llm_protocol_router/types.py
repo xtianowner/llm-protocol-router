@@ -58,4 +58,5 @@ class StreamChunk:
     delta_text: str = ""
     delta_tool_call: ToolCall | None = None
     finish_reason: str | None = None
+    usage: dict = field(default_factory=dict)  # input_tokens / output_tokens
     raw: Any = None

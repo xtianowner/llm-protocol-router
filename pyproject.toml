@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-protocol-router"
-version = "0.1.0"
+version = "0.2.0"
 description = "Protocol-agnostic LLM client. Unified Python interface routes to either OpenAI-compatible (/v1/chat/completions) or Anthropic Messages-compatible (/v1/messages) endpoints. Code references roles, not model IDs — swap models by editing one line of YAML."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -41,8 +41,8 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "openai>=1.40",
-    "anthropic>=0.40",
+    "openai>=1.40,<3",
+    "anthropic>=0.40,<1",
     "pyyaml>=6.0",
 ]
 
@@ -59,12 +59,22 @@ Repository = "https://github.com/xtianowner/llm-protocol-router"
 Issues = "https://github.com/xtianowner/llm-protocol-router/issues"
 Changelog = "https://github.com/xtianowner/llm-protocol-router/blob/main/CHANGELOG.md"
 
+[project.scripts]
+llm-protocol-router = "llm_protocol_router.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+llm_protocol_router = ["templates/*", "templates/.env.example"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100

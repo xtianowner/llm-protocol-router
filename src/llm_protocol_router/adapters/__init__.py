@@ -20,4 +20,6 @@ def make_adapter(role: RoleSpec) -> Adapter:
         return OpenAICompatAdapter(role.provider, role.model, role.params)
     if proto == "anthropic":
         return AnthropicCompatAdapter(role.provider, role.model, role.params)
-    raise UnsupportedProtocolError(f"未知协议 {proto!r}")
+    raise UnsupportedProtocolError(
+        f"未知协议 {proto!r} / Unknown or unsupported protocol {proto!r}"
+    )

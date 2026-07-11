@@ -1,0 +1,38 @@
+name: release
+
+# 推送形如 v0.1.0 的 tag 时，构建 sdist+wheel 并发布到 PyPI。
+# Triggered on pushing a tag like v0.1.0: build sdist+wheel and publish to PyPI.
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    # MAINTAINER: this uses PyPI Trusted Publishing (OIDC). Before the first release,
+    # configure a trusted publisher for this project at
+    # https://pypi.org/manage/account/publishing/ matching:
+    #   PyPI Project Name: llm-protocol-router
+    #   Owner: xtianowner   Repository: llm-protocol-router
+    #   Workflow name: release.yml   Environment: pypi
+    # Alternatively, drop the `permissions`/`environment` blocks below and pass a
+    # PYPI_API_TOKEN secret to gh-action-pypi-publish via `with: password: ${{ secrets.PYPI_API_TOKEN }}`.
+    environment: pypi
+    permissions:
+      id-token: write  # required for PyPI Trusted Publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tooling
+        run: python -m pip install --upgrade build
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

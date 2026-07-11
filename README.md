@@ -7,6 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Tests](https://github.com/xtianowner/llm-protocol-router/actions/workflows/test.yml/badge.svg)](https://github.com/xtianowner/llm-protocol-router/actions/workflows/test.yml)
 
+<sub>The PyPI / Python-version badges render only once the package is published; until then use the `git+` install below.</sub>
+
 [简体中文](./README_zh.md)
 
 `llm-protocol-router` splits LLM clients along **protocol** lines, not vendor lines. Pick which **wire protocol** your endpoint speaks — OpenAI Chat Completions or Anthropic Messages — and the router picks the adapter. Any provider that speaks either protocol drops in by configuring `base_url`.
@@ -26,29 +28,49 @@ So the router only carries **two** adapters. New providers are just new `base_ur
 
 ## Install
 
+Once published to PyPI:
+
 ```bash
 pip install llm-protocol-router
+```
+
+Before then (and any time you want the latest `main`), install straight from GitHub:
+
+```bash
+pip install git+https://github.com/xtianowner/llm-protocol-router.git
 ```
 
 ## 60-second start
 
 ```bash
-# 1. Copy the templates (these live inside the installed package, or grab them from this repo)
-curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/templates/.env.example
-curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/templates/models.yaml
-mv .env.example .env
+# 1. Install (see above)
+pip install git+https://github.com/xtianowner/llm-protocol-router.git
 
-# 2. Fill .env with your API key(s) and trim models.yaml to providers you actually use
+# 2. Scaffold templates into the current directory
+#    This copies models.yaml + .env (from .env.example) out of the installed
+#    package, and adds .env to .gitignore.
+llm-protocol-router init
+
+# 3. Fill .env with your API key(s) and trim models.yaml to providers you actually use
 $EDITOR .env
 $EDITOR models.yaml
 
-# 3. Go
+# 4. Go (the default `reasoning` role only needs ANTHROPIC_API_KEY)
 python -c "
 from llm_protocol_router import ChatClient, Message
-c = ChatClient(role='fast')
+c = ChatClient(role='reasoning')
 print(c.chat([Message(role='user', content='hi')]).content)
 "
 ```
+
+> **Fallback (no install):** the same templates live inside the package at
+> `src/llm_protocol_router/templates/`; if you can't run the CLI you can grab
+> them straight from the repo —
+> ```bash
+> curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/src/llm_protocol_router/templates/.env.example
+> curl -O https://raw.githubusercontent.com/xtianowner/llm-protocol-router/main/src/llm_protocol_router/templates/models.yaml
+> mv .env.example .env
+> ```
 
 ## Core usage
 
@@ -128,7 +150,7 @@ The Anthropic Messages protocol has no equivalent flag — constrain output via 
 roles:
   reasoning:
     provider: anthropic_official
-    model: claude-opus-4-7
+    model: claude-opus-4-8
     max_tokens: 4096
 
   fast:
@@ -161,7 +183,7 @@ Rules:
 roles:
   reasoning:
     provider: bedrock_claude    # Anthropic Messages protocol on AWS Bedrock
-    model: anthropic.claude-opus-4-7
+    model: anthropic.claude-opus-4-8
     max_tokens: 4096
   fast:
     provider: deepseek          # OpenAI protocol on DeepSeek
@@ -173,9 +195,33 @@ roles:
 
 Three protocols flavors, three providers, zero adapter code.
 
-## Claude Code skill
+## Agent integrations
 
-The repo ships a [Claude Code](https://github.com/anthropics/claude-code) skill (`skills/llm-protocol-router/SKILL.md`) and a plugin manifest (`.claude-plugin/plugin.json`). If you use Claude Code, install this repo as a plugin and ask Claude to *"integrate AI models into my project"* — it will copy templates, wire up `.env` + `models.yaml`, and produce a working example.
+This repo ships first-class hooks for coding agents so they can wire the router
+into a project for you. Two delivery channels, kept in sync:
+
+### Claude Code (plugin + skill)
+
+The repo is an installable [Claude Code](https://github.com/anthropics/claude-code)
+plugin (`skills/llm-protocol-router/SKILL.md` + `.claude-plugin/plugin.json`,
+listed in `marketplace.json`). Install it from the marketplace:
+
+```text
+/plugin marketplace add xtianowner/llm-protocol-router
+/plugin install llm-protocol-router
+```
+
+Then ask Claude to *"integrate AI models into my project"* — it runs
+`llm-protocol-router init`, wires up `.env` + `models.yaml`, and produces a
+working example.
+
+### Codex
+
+Using [Codex](https://github.com/openai/codex) instead? Drop the repo-root
+`AGENTS.md` into your project. It gives the agent the same playbook the Claude
+Code skill encodes — the protocol model, the role/`models.yaml` convention, the
+SDK escape hatch, and the `init`-then-fill-`.env` scaffolding flow — so Codex
+can integrate the router without you re-explaining the design.
 
 ## Design boundaries
 
@@ -197,14 +243,17 @@ See [`LESSONS.md`](./LESSONS.md) for designs explicitly rejected (and why).
 │   ├── config.py            # .env + models.yaml loader
 │   ├── types.py             # Message, Tool, ToolCall, ChatResponse, StreamChunk
 │   ├── errors.py            # AIClientError hierarchy
+│   ├── cli.py               # `llm-protocol-router init`
+│   ├── templates/           # .env.example, models.yaml (shipped in the wheel)
 │   └── adapters/
 │       ├── base.py
 │       ├── openai_compat.py
 │       └── anthropic_compat.py
-├── templates/               # .env.example, models.yaml
 ├── examples/                # hello_ai.py
-├── tests/                   # 52 test cases, all mocked
+├── tests/                   # all mocked — no API keys needed (count tracked by the CI badge)
 ├── skills/llm-protocol-router/SKILL.md
+├── AGENTS.md                # Codex playbook
+├── marketplace.json         # Claude Code plugin marketplace entry
 └── .claude-plugin/plugin.json
 ```
 

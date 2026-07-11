@@ -47,7 +47,7 @@ providers:
 roles:
   reasoning:
     provider: anthropic_official
-    model: claude-opus-4-7
+    model: claude-opus-4-8
     max_tokens: 4096
   fast:
     provider: deepseek
@@ -56,7 +56,7 @@ roles:
 """)
     cfg = load_config(project)
     assert isinstance(cfg, Config)
-    assert cfg.role("reasoning").model == "claude-opus-4-7"
+    assert cfg.role("reasoning").model == "claude-opus-4-8"
     assert cfg.role("reasoning").provider.protocol == "anthropic"
     assert cfg.role("reasoning").params == {"max_tokens": 4096}
     assert cfg.role("fast").provider.base_url == "https://api.deepseek.com/v1"
@@ -190,7 +190,8 @@ roles:
         load_config(project)
 
 
-def test_env_var_not_set(project, monkeypatch):
+def test_env_var_not_set_recorded_lazily(project, monkeypatch):
+    # 环境类缺口不在加载期抛，记录在 config_error；ChatClient 绑定该角色时才抛
     monkeypatch.delenv("MISSING_KEY", raising=False)
     _write(project / "models.yaml", """
 providers:
@@ -202,8 +203,11 @@ roles:
     provider: p
     model: m
 """)
+    cfg = load_config(project)
+    assert "MISSING_KEY 未设置" in cfg.providers["p"].config_error
+    from llm_protocol_router import ChatClient
     with pytest.raises(ConfigError, match="MISSING_KEY 未设置"):
-        load_config(project)
+        ChatClient(role="fast", config=cfg)
 
 
 def test_invalid_protocol(project, monkeypatch):
@@ -253,7 +257,7 @@ roles:
         load_config(project)
 
 
-def test_base_url_env_expansion_missing(project, monkeypatch):
+def test_base_url_env_expansion_missing_recorded_lazily(project, monkeypatch):
     monkeypatch.setenv("K", "v")
     monkeypatch.delenv("MISSING_BASE", raising=False)
     _write(project / "models.yaml", """
@@ -267,8 +271,11 @@ roles:
     provider: p
     model: m
 """)
+    cfg = load_config(project)
+    assert "MISSING_BASE 未设置" in cfg.providers["p"].config_error
+    from llm_protocol_router import ChatClient
     with pytest.raises(ConfigError, match="MISSING_BASE 未设置"):
-        load_config(project)
+        ChatClient(role="fast", config=cfg)
 
 
 def test_missing_providers_section(project):
@@ -287,3 +294,132 @@ providers:
 """)
     with pytest.raises(ConfigError, match="缺 roles"):
         load_config(project)
+
+
+# ---------- COMP-3: ${VAR} 占位符 ----------
+
+def test_lowercase_placeholder_resolves(project, monkeypatch):
+    monkeypatch.setenv("K", "v")
+    monkeypatch.setenv("my_base", "https://low.example/v1")
+    _write(project / "models.yaml", """
+providers:
+  p:
+    protocol: openai
+    base_url: ${my_base}
+    api_key_env: K
+roles:
+  fast:
+    provider: p
+    model: m
+""")
+    cfg = load_config(project)
+    assert cfg.role("fast").provider.base_url == "https://low.example/v1"
+
+
+def test_malformed_placeholder_raises(project, monkeypatch):
+    monkeypatch.setenv("K", "v")
+    _write(project / "models.yaml", """
+providers:
+  p:
+    protocol: openai
+    base_url: "${bad-name}"
+    api_key_env: K
+roles:
+  fast:
+    provider: p
+    model: m
+""")
+    with pytest.raises(ConfigError, match="Unresolved or malformed placeholder"):
+        load_config(project)
+
+
+# ---------- 仅对被引用的 provider 强制 api_key ----------
+
+def test_unreferenced_provider_missing_key_still_loads(project, monkeypatch):
+    monkeypatch.setenv("USED_KEY", "v")
+    monkeypatch.delenv("UNUSED_KEY", raising=False)
+    _write(project / "models.yaml", """
+providers:
+  used:
+    protocol: openai
+    api_key_env: USED_KEY
+  unused:
+    protocol: openai
+    api_key_env: UNUSED_KEY
+roles:
+  fast:
+    provider: used
+    model: m
+""")
+    cfg = load_config(project)
+    assert cfg.role("fast").provider.api_key == "v"
+    # 未被引用的 provider 仍被构建，但 key 为空，不阻断启动
+    assert cfg.providers["unused"].api_key == ""
+
+
+def test_used_provider_missing_key_raises_at_client_bind(project, monkeypatch):
+    monkeypatch.delenv("USED_KEY", raising=False)
+    _write(project / "models.yaml", """
+providers:
+  used:
+    protocol: openai
+    api_key_env: USED_KEY
+roles:
+  fast:
+    provider: used
+    model: m
+""")
+    cfg = load_config(project)   # 加载不抛
+    from llm_protocol_router import ChatClient
+    with pytest.raises(ConfigError, match="USED_KEY"):
+        ChatClient(role="fast", config=cfg)
+
+
+def test_partially_configured_multi_provider_no_cross_blocking(project, monkeypatch):
+    # 回归：双 provider 各带一个角色，只配好其中一列的 key 时，
+    # 已配好的角色必须可正常构建（不被另一列的缺口连坐拖死），
+    # 未配好的角色在构建时精确报自己的缺口。
+    monkeypatch.setenv("GOOD_KEY", "v")
+    monkeypatch.delenv("BAD_KEY", raising=False)
+    _write(project / "models.yaml", """
+providers:
+  good:
+    protocol: openai
+    api_key_env: GOOD_KEY
+  bad:
+    protocol: anthropic
+    api_key_env: BAD_KEY
+roles:
+  fast:
+    provider: good
+    model: m1
+  reasoning:
+    provider: bad
+    model: m2
+""")
+    cfg = load_config(project)
+    from llm_protocol_router import ChatClient
+    c = ChatClient(role="fast", config=cfg)      # 已配好的一列正常工作
+    assert c.model == "m1"
+    with pytest.raises(ConfigError, match="BAD_KEY"):
+        ChatClient(role="reasoning", config=cfg)
+
+
+# ---------- CORR-7: extra_headers 值强制 str ----------
+
+def test_extra_headers_numeric_value_coerced_to_str(project, monkeypatch):
+    monkeypatch.setenv("K", "v")
+    _write(project / "models.yaml", """
+providers:
+  p:
+    protocol: openai
+    api_key_env: K
+    extra_headers:
+      X-Version: 2
+roles:
+  fast:
+    provider: p
+    model: m
+""")
+    cfg = load_config(project)
+    assert cfg.role("fast").provider.extra_headers == {"X-Version": "2"}

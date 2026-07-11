@@ -14,6 +14,20 @@ from .base import Adapter
 
 _DEFAULT_MAX_TOKENS = 1024
 
+# finish_reason 归一化映射（统一词表：stop | tool_use | length | content_filter | other）
+_FINISH_REASON_MAP = {
+    "end_turn": "stop",
+    "max_tokens": "length",
+    "stop_sequence": "stop",
+    "tool_use": "tool_use",
+    "refusal": "content_filter",
+    "pause_turn": "other",
+}
+
+
+def _normalize_finish_reason(raw: str | None) -> str:
+    return _FINISH_REASON_MAP.get(raw, "other")
+
 
 class AnthropicCompatAdapter(Adapter):
 
@@ -21,7 +35,10 @@ class AnthropicCompatAdapter(Adapter):
         try:
             from anthropic import Anthropic
         except ImportError as e:
-            raise ProviderError("anthropic 包未安装；pip install anthropic") from e
+            raise ProviderError(
+                "anthropic 包未安装；pip install anthropic / "
+                "anthropic package is not installed; run pip install anthropic"
+            ) from e
 
         self.provider = provider
         self.model = model
@@ -49,21 +66,27 @@ class AnthropicCompatAdapter(Adapter):
     @staticmethod
     def _msgs_to_anthropic(messages: list[Message]) -> list[dict]:
         out: list[dict] = []
+        # 累积连续的 role=="tool" 消息，合并到一条 user 消息里（支持并行 tool_result）
+        tool_buf: list[dict] = []
+
+        def _flush_tools() -> None:
+            if tool_buf:
+                out.append({"role": "user", "content": list(tool_buf)})
+                tool_buf.clear()
+
         for m in messages:
             if m.role == "tool":
-                out.append(
+                # 暂存，遇到下一条非 tool 消息或列表末尾时再 flush 为单条 user 消息
+                tool_buf.append(
                     {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": m.tool_call_id,
-                                "content": m.content,
-                            }
-                        ],
+                        "type": "tool_result",
+                        "tool_use_id": m.tool_call_id,
+                        "content": m.content,
                     }
                 )
                 continue
+
+            _flush_tools()
 
             blocks: list[dict] = []
             if m.content:
@@ -77,7 +100,12 @@ class AnthropicCompatAdapter(Adapter):
                         "input": tc.arguments,
                     }
                 )
-            out.append({"role": m.role, "content": blocks if blocks else m.content})
+            # 空内容消息（既无 content 又无 tool_calls）会让 API 400，直接丢弃
+            if not blocks:
+                continue
+            out.append({"role": m.role, "content": blocks})
+
+        _flush_tools()
         return out
 
     @staticmethod
@@ -112,7 +140,11 @@ class AnthropicCompatAdapter(Adapter):
         try:
             resp = self.client.messages.create(**payload)
         except Exception as e:
-            raise ProviderError(f"Anthropic 兼容端点调用失败: {e}") from e
+            err = ProviderError(
+                f"Anthropic 兼容端点调用失败 / Anthropic-compatible endpoint call failed: {e}"
+            )
+            err.status_code = getattr(e, "status_code", None)
+            raise err from e
 
         text_parts: list[str] = []
         tool_calls: list[ToolCall] = []
@@ -137,7 +169,7 @@ class AnthropicCompatAdapter(Adapter):
         return ChatResponse(
             content="".join(text_parts),
             tool_calls=tool_calls,
-            finish_reason=resp.stop_reason or "stop",
+            finish_reason=_normalize_finish_reason(resp.stop_reason),
             usage=usage,
             raw=resp,
         )
@@ -164,9 +196,28 @@ class AnthropicCompatAdapter(Adapter):
                 for text in s.text_stream:
                     yield StreamChunk(delta_text=text)
                 final = s.get_final_message()
+                # 文本流结束后，从终态消息里取出 tool_use 块
+                for block in final.content:
+                    if getattr(block, "type", None) == "tool_use":
+                        yield StreamChunk(
+                            delta_tool_call=ToolCall(
+                                id=block.id,
+                                name=block.name,
+                                arguments=dict(block.input or {}),
+                            )
+                        )
+                usage = {
+                    "input_tokens": getattr(final.usage, "input_tokens", 0),
+                    "output_tokens": getattr(final.usage, "output_tokens", 0),
+                }
                 yield StreamChunk(
-                    finish_reason=final.stop_reason or "stop",
+                    finish_reason=_normalize_finish_reason(final.stop_reason),
+                    usage=usage,
                     raw=final,
                 )
         except Exception as e:
-            raise ProviderError(f"Anthropic 兼容端点 stream 失败: {e}") from e
+            err = ProviderError(
+                f"Anthropic 兼容端点 stream 失败 / Anthropic-compatible endpoint stream failed: {e}"
+            )
+            err.status_code = getattr(e, "status_code", None)
+            raise err from e

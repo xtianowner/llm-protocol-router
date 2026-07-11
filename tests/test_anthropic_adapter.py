@@ -7,6 +7,7 @@ import pytest
 
 from llm_protocol_router.adapters.anthropic_compat import AnthropicCompatAdapter
 from llm_protocol_router.config import ProviderSpec
+from llm_protocol_router.errors import ProviderError
 from llm_protocol_router.types import Message, Tool, ToolCall
 
 # ---------- 假 Anthropic SDK ----------
@@ -190,8 +191,19 @@ def test_parse_text_only(monkeypatch, provider):
     r = adapter.chat([Message(role="user", content="x")])
     assert r.content == "hello world"
     assert r.tool_calls == []
-    assert r.finish_reason == "end_turn"
+    assert r.finish_reason == "stop"  # 归一化：end_turn -> stop
     assert r.usage == {"input_tokens": 3, "output_tokens": 4}
+
+
+def test_finish_reason_normalized_length(monkeypatch, provider):
+    resp_obj = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="truncated")],
+        stop_reason="max_tokens",
+        usage=SimpleNamespace(input_tokens=1, output_tokens=2),
+    )
+    adapter, _ = _make_adapter(monkeypatch, provider, response=resp_obj)
+    r = adapter.chat([Message(role="user", content="x")])
+    assert r.finish_reason == "length"  # 归一化：max_tokens -> length
 
 
 def test_parse_mixed_text_and_tool_use(monkeypatch, provider):
@@ -235,7 +247,11 @@ class _FakeStreamCtx:
 
 
 def test_stream(monkeypatch, provider):
-    final = SimpleNamespace(stop_reason="end_turn")
+    final = SimpleNamespace(
+        stop_reason="end_turn",
+        content=[SimpleNamespace(type="text", text="hello")],
+        usage=SimpleNamespace(input_tokens=4, output_tokens=5),
+    )
     ctx = _FakeStreamCtx(texts=["hel", "lo"], final=final)
     adapter, h = _make_adapter(monkeypatch, provider, response=None, stream_obj=ctx)
     chunks = list(adapter.stream([
@@ -247,4 +263,134 @@ def test_stream(monkeypatch, provider):
     assert payload["max_tokens"] == 1024
     texts = [c.delta_text for c in chunks if c.delta_text]
     assert "".join(texts) == "hello"
-    assert chunks[-1].finish_reason == "end_turn"
+    assert chunks[-1].finish_reason == "stop"  # 归一化：end_turn -> stop
+
+
+def test_stream_reports_usage_on_final_chunk(monkeypatch, provider):
+    final = SimpleNamespace(
+        stop_reason="end_turn",
+        content=[SimpleNamespace(type="text", text="hi")],
+        usage=SimpleNamespace(input_tokens=7, output_tokens=9),
+    )
+    ctx = _FakeStreamCtx(texts=["hi"], final=final)
+    adapter, _ = _make_adapter(monkeypatch, provider, response=None, stream_obj=ctx)
+    chunks = list(adapter.stream([Message(role="user", content="x")]))
+    assert chunks[-1].usage == {"input_tokens": 7, "output_tokens": 9}
+
+
+def test_stream_populates_delta_tool_call(monkeypatch, provider):
+    final = SimpleNamespace(
+        stop_reason="tool_use",
+        content=[
+            SimpleNamespace(type="text", text="let me check"),
+            SimpleNamespace(type="tool_use", id="tu_1", name="add",
+                            input={"a": 1, "b": 2}),
+        ],
+        usage=SimpleNamespace(input_tokens=3, output_tokens=4),
+    )
+    ctx = _FakeStreamCtx(texts=["let me check"], final=final)
+    adapter, _ = _make_adapter(monkeypatch, provider, response=None, stream_obj=ctx)
+    chunks = list(adapter.stream([Message(role="user", content="x")]))
+    tc_chunks = [c for c in chunks if c.delta_tool_call is not None]
+    assert len(tc_chunks) == 1
+    tc = tc_chunks[0].delta_tool_call
+    assert tc.id == "tu_1"
+    assert tc.name == "add"
+    assert tc.arguments == {"a": 1, "b": 2}
+    assert chunks[-1].finish_reason == "tool_use"
+
+
+# ---------- _msgs_to_anthropic 边界 ----------
+
+def test_empty_content_message_dropped(monkeypatch, provider):
+    adapter, h = _make_adapter(monkeypatch, provider, response=_ok_response())
+    adapter.chat([
+        Message(role="user", content="hi"),
+        Message(role="assistant", content=""),  # 空内容、无 tool_calls → 应被丢弃
+        Message(role="user", content="again"),
+    ])
+    msgs = h["client"].messages.captured_payload["messages"]
+    assert len(msgs) == 2
+    assert msgs[0] == {"role": "user", "content": [{"type": "text", "text": "hi"}]}
+    assert msgs[1] == {"role": "user", "content": [{"type": "text", "text": "again"}]}
+
+
+def test_parallel_tool_results_coalesced(monkeypatch, provider):
+    adapter, h = _make_adapter(monkeypatch, provider, response=_ok_response())
+    adapter.chat([
+        Message(role="user", content="x"),
+        Message(
+            role="assistant",
+            content="",
+            tool_calls=[
+                ToolCall(id="tu_1", name="add", arguments={"a": 1}),
+                ToolCall(id="tu_2", name="sub", arguments={"b": 2}),
+            ],
+        ),
+        Message(role="tool", tool_call_id="tu_1", content="r1"),
+        Message(role="tool", tool_call_id="tu_2", content="r2"),
+    ])
+    msgs = h["client"].messages.captured_payload["messages"]
+    # 两个并行 tool_result 合并为单条 user 消息
+    tool_msgs = [m for m in msgs if m["role"] == "user"
+                 and isinstance(m["content"], list)
+                 and m["content"][0].get("type") == "tool_result"]
+    assert len(tool_msgs) == 1
+    blocks = tool_msgs[0]["content"]
+    assert len(blocks) == 2
+    assert blocks[0]["tool_use_id"] == "tu_1"
+    assert blocks[0]["content"] == "r1"
+    assert blocks[1]["tool_use_id"] == "tu_2"
+    assert blocks[1]["content"] == "r2"
+
+
+# ---------- ProviderError ----------
+
+def test_chat_wraps_sdk_error_with_status_code(monkeypatch, provider):
+    class _Boom(Exception):
+        status_code = 401
+
+    class _RaisingMessages:
+        def create(self, **kwargs):
+            raise _Boom("unauthorized")
+
+    adapter, h = _make_adapter(monkeypatch, provider, response=_ok_response())
+    h["client"].messages = _RaisingMessages()
+    with pytest.raises(ProviderError) as ei:
+        adapter.chat([Message(role="user", content="x")])
+    assert ei.value.status_code == 401
+    assert isinstance(ei.value.__cause__, _Boom)
+    assert "Anthropic-compatible endpoint call failed" in str(ei.value)
+
+
+def test_stream_wraps_sdk_error_with_status_code(monkeypatch, provider):
+    class _Boom(Exception):
+        status_code = 503
+
+    class _RaisingMessages:
+        def stream(self, **kwargs):
+            raise _Boom("unavailable")
+
+    adapter, h = _make_adapter(monkeypatch, provider, response=None)
+    h["client"].messages = _RaisingMessages()
+    with pytest.raises(ProviderError) as ei:
+        list(adapter.stream([Message(role="user", content="x")]))
+    assert ei.value.status_code == 503
+    assert isinstance(ei.value.__cause__, _Boom)
+
+
+def test_import_error_becomes_provider_error(monkeypatch, provider):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _fake_import(name, *args, **kwargs):
+        if name == "anthropic":
+            raise ImportError("no anthropic")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _fake_import)
+    with pytest.raises(ProviderError) as ei:
+        AnthropicCompatAdapter(provider, "m", {})
+    assert isinstance(ei.value.__cause__, ImportError)
+    assert "anthropic package is not installed" in str(ei.value)

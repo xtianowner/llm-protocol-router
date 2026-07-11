@@ -5,6 +5,7 @@ from collections.abc import Iterator
 
 from .adapters import Adapter, make_adapter
 from .config import Config, load_config
+from .errors import ConfigError
 from .types import ChatResponse, Message, StreamChunk, Tool, ToolCall
 
 
@@ -24,6 +25,11 @@ class ChatClient:
     ):
         self.config = config or load_config(project_root)
         self.role_spec = self.config.role(role)
+        # 环境类配置缺口在此按角色抛出（加载期只记录）：只有实际用到的 provider 才校验
+        if self.role_spec.provider.config_error:
+            raise ConfigError(
+                f"角色 {role!r} 不可用：{self.role_spec.provider.config_error}"
+            )
         self.adapter: Adapter = make_adapter(self.role_spec)
 
     @property
@@ -88,7 +94,8 @@ def _coerce_messages(
                     )
                 else:
                     raise TypeError(
-                        f"tool_calls 元素必须是 ToolCall 或 dict，收到 {type(tc).__name__}"
+                        f"tool_calls 元素必须是 ToolCall 或 dict，收到 {type(tc).__name__} / "
+                        f"tool_calls items must be ToolCall or dict, got {type(tc).__name__}"
                     )
             out.append(
                 Message(
@@ -99,5 +106,8 @@ def _coerce_messages(
                 )
             )
             continue
-        raise TypeError(f"消息必须是 Message 或 dict，收到 {type(m).__name__}")
+        raise TypeError(
+            f"消息必须是 Message 或 dict，收到 {type(m).__name__} / "
+            f"message must be Message or dict, got {type(m).__name__}"
+        )
     return out
