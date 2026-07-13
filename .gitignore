@@ -36,4 +36,5 @@ Thumbs.db
 
 # Project
 models.yaml
+!src/llm_protocol_router/templates/models.yaml
 !templates/models.yaml

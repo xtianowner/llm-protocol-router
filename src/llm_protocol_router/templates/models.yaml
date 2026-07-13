@@ -1,0 +1,103 @@
+# ============================================================
+# 模型 / 角色映射
+# ============================================================
+# 设计原则：代码里只引"角色名"，不 hardcode 模型 ID。
+# 切换模型 = 改下面的 roles 段一行；切换 provider = 改 roles.<role>.provider 字段。
+#
+# 字段说明：
+#   providers.<name>.protocol     : openai | anthropic     （只看协议形状，不看 vendor）
+#   providers.<name>.base_url     : 该协议端点；可用 ${ENV} 占位
+#   providers.<name>.api_key_env  : 从哪个环境变量读 key（不允许在此处写明文）
+#   providers.<name>.extra_headers: 透传 header（可选）
+#   roles.<role>.provider         : 引用 providers 段的 key
+#   roles.<role>.model            : 该 provider 下的模型 ID
+#   roles.<role>.<其它>            : max_tokens / temperature / top_p / ... 全部直传 SDK
+#
+# 注意 / Note:
+#   - Anthropic 协议要求每个请求必须带 max_tokens（必填），否则 SDK 报错；
+#     Anthropic requires max_tokens on every request (mandatory).
+#   - Anthropic 协议忽略 response_format（JSON mode 等），只有 OpenAI 协议支持；
+#     Anthropic ignores response_format (e.g. JSON mode); only the OpenAI protocol honors it.
+
+# ------------------------------------------------------------
+# 角色：代码里只引这些名字
+# ------------------------------------------------------------
+roles:
+
+  # 默认 / 最易上手角色：只需 ANTHROPIC_API_KEY 即可跑通（无需配 base_url）。
+  # Default / lowest-config role: only needs ANTHROPIC_API_KEY to run.
+  # 重推理 / 主力角色：复杂分析、规划、长上下文。
+  reasoning:
+    provider: anthropic_official
+    model: claude-opus-4-8
+    max_tokens: 4096          # Anthropic 必填 / required by the Anthropic protocol
+    temperature: 0.7
+
+  # 轻快角色：分类、抽取、模板化生成、批量调用。
+  # 注意：deepseek 需要同时设置 DEEPSEEK_API_KEY 和 DEEPSEEK_BASE_URL 才能跑通。
+  # Note: the "fast" role needs BOTH DEEPSEEK_API_KEY and DEEPSEEK_BASE_URL.
+  fast:
+    provider: deepseek
+    model: deepseek-chat
+    max_tokens: 2048
+    temperature: 0.3
+
+# ------------------------------------------------------------
+# Providers：协议 + 端点 + 密钥来源
+# ------------------------------------------------------------
+providers:
+
+  # ====== Anthropic Messages 兼容协议（/v1/messages） ======
+
+  anthropic_official:
+    protocol: anthropic
+    base_url: https://api.anthropic.com
+    api_key_env: ANTHROPIC_API_KEY
+
+  # bedrock_claude:
+  #   protocol: anthropic
+  #   base_url: ${BEDROCK_BASE_URL}
+  #   api_key_env: BEDROCK_API_KEY
+  #   # Bedrock model id form, e.g. anthropic.claude-opus-4-8
+
+  # moonshot_anthropic:
+  #   protocol: anthropic
+  #   base_url: ${MOONSHOT_ANTHROPIC_BASE_URL}
+  #   api_key_env: MOONSHOT_API_KEY
+
+  # zhipu_anthropic:
+  #   protocol: anthropic
+  #   base_url: ${ZHIPU_ANTHROPIC_BASE_URL}
+  #   api_key_env: ZHIPU_API_KEY
+
+  # ====== OpenAI 兼容协议（/v1/chat/completions） ======
+
+  openai_official:
+    protocol: openai
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+
+  deepseek:
+    protocol: openai
+    base_url: ${DEEPSEEK_BASE_URL}
+    api_key_env: DEEPSEEK_API_KEY
+
+  # qwen:
+  #   protocol: openai
+  #   base_url: ${DASHSCOPE_BASE_URL}
+  #   api_key_env: DASHSCOPE_API_KEY
+
+  # moonshot:
+  #   protocol: openai
+  #   base_url: ${MOONSHOT_BASE_URL}
+  #   api_key_env: MOONSHOT_API_KEY
+
+  # zhipu:
+  #   protocol: openai
+  #   base_url: ${ZHIPU_BASE_URL}
+  #   api_key_env: ZHIPU_API_KEY
+
+  # local_vllm:
+  #   protocol: openai
+  #   base_url: ${LOCAL_BASE_URL}
+  #   api_key_env: LOCAL_API_KEY
