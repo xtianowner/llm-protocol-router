@@ -1,6 +1,6 @@
 ---
 name: llm-protocol-router
-description: "Integrate AI models / LLMs into a Python project via the llm-protocol-router library. One unified interface over two wire protocols (OpenAI /v1/chat/completions and Anthropic /v1/messages), so code references role names instead of hardcoded model IDs and switching provider/model is a one-line YAML change. Use when integrating, adding, or swapping an LLM/AI model (OpenAI, Anthropic/Claude, DeepSeek, Qwen, Kimi, GLM, Bedrock, local), or when wiring chat, streaming, or tool use / function calling into Python."
+description: "Integrate AI models / LLMs into a Python project via the llm-protocol-router library. One unified interface over OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages, so code references role names instead of hardcoded model IDs and switching provider/model/API is a one-line YAML change."
 ---
 
 > Note: this is the Claude Code skill. Codex and other agents read the mirrored guide at `AGENTS.md` in the repo root — keep the two in sync.
@@ -9,6 +9,7 @@ description: "Integrate AI models / LLMs into a Python project via the llm-proto
 
 Drop unified LLM access into a Python project in 5 steps. Uses the `llm-protocol-router` PyPI package — a thin, protocol-based router with two adapters:
 
+- `OpenAIResponsesAdapter` → any endpoint speaking `/v1/responses` (preferred)
 - `OpenAICompatAdapter` → any endpoint speaking `/v1/chat/completions`
 - `AnthropicCompatAdapter` → any endpoint speaking `/v1/messages`
 

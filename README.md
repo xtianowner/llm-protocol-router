@@ -11,7 +11,7 @@
 
 [简体中文](./README_zh.md)
 
-`llm-protocol-router` splits LLM clients along **protocol** lines, not vendor lines. Pick which **wire protocol** your endpoint speaks — OpenAI Chat Completions or Anthropic Messages — and the router picks the adapter. Any provider that speaks either protocol drops in by configuring `base_url`.
+`llm-protocol-router` separates vendor protocol from API shape. An OpenAI-compatible provider can explicitly use Responses or Chat Completions, while Anthropic providers use Messages. The router selects the adapter from `protocol` + `api`; it never guesses from the URL.
 
 Your code never names a model. It names a *role* (e.g. `reasoning`, `fast`). Models live in `models.yaml`. Swap models with one YAML edit, zero code changes.
 
@@ -21,8 +21,9 @@ Most "multi-LLM" libraries enumerate vendors (OpenAI, Anthropic, DeepSeek, Bedro
 
 | Protocol | Endpoint | Spoken by |
 |---|---|---|
-| **OpenAI-compatible** | `POST /v1/chat/completions` | OpenAI, Azure OpenAI, DeepSeek, Qwen, Moonshot, Zhipu GLM, OpenRouter, vLLM, Ollama, LM Studio, most self-hosted gateways |
-| **Anthropic Messages-compatible** | `POST /v1/messages` | Anthropic, AWS Bedrock (Claude), GCP Vertex (Claude), OpenRouter, Moonshot's Anthropic mode, Zhipu's Anthropic mode, anthropic-compatible local servers |
+| **OpenAI Responses-compatible** | `POST /v1/responses` | OpenAI and gateways exposing Responses |
+| **OpenAI Chat Completions-compatible** | `POST /v1/chat/completions` | DeepSeek, Qwen, Moonshot, OpenRouter, vLLM, Ollama, LM Studio, legacy gateways |
+| **Anthropic Messages-compatible** | `POST /v1/messages` | Anthropic, AWS Bedrock (Claude), GCP Vertex (Claude), OpenRouter and compatible gateways |
 
 So the router only carries **two** adapters. New providers are just new `base_url` entries — no code, no PR.
 

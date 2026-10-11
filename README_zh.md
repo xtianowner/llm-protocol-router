@@ -4,7 +4,7 @@
 
 [English](./README.md)
 
-`llm-protocol-router` 按**协议**而非 vendor 切分 LLM 客户端。endpoint 讲哪种协议（OpenAI Chat Completions 或 Anthropic Messages），就走对应的适配器。任何讲这两种协议之一的 provider 改 `base_url` 就能挂上。
+`llm-protocol-router` 将供应商协议与 API 形态分开：OpenAI 兼容连接可选择 Responses 或 Chat Completions，Anthropic 连接走 Messages。代码只引用角色名，配置明确声明 `protocol` + `api`，不再从 Base URL 猜测接口。
 
 代码里永远不写模型名，只写**角色名**（如 `reasoning` / `fast`）。模型 ID 全在 `models.yaml`。换模型 = 改一行 yaml，代码 0 改动。
 
@@ -19,7 +19,7 @@
 | **OpenAI 兼容** | `POST /v1/chat/completions` | OpenAI / Azure / DeepSeek / 通义千问 / Moonshot / 智谱 GLM / OpenRouter / vLLM / Ollama / LM Studio / 自建网关 |
 | **Anthropic Messages 兼容** | `POST /v1/messages` | Anthropic / AWS Bedrock / GCP Vertex / OpenRouter / Moonshot 的 Anthropic 模式 / 智谱的 Anthropic 模式 / 兼容协议的本地推理 |
 
-所以路由层只需要**两个** adapter。新 provider 加一行 `base_url`，不写代码、不发 PR。
+所以路由层按请求形态分发适配器。新 provider 只需配置 `base_url`、`protocol` 与 `api`，不写 vendor 专用代码。
 
 ## 安装
 

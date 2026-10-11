@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-09-03
+
+- Add OpenAI Responses API adapter (`api: responses`) alongside explicit Chat Completions compatibility.
+- Validate provider protocol and API shape independently; Anthropic providers remain on Messages.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

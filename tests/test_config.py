@@ -63,6 +63,24 @@ roles:
     assert cfg.role("fast").provider.api_key == "sk-ds-xxx"
 
 
+def test_openai_responses_api_is_explicit(project, monkeypatch):
+    monkeypatch.setenv("K", "test-key")
+    _write(project / "models.yaml", """
+providers:
+  gateway:
+    protocol: openai
+    api: responses
+    base_url: https://gateway.example/v1
+    api_key_env: K
+roles:
+  reasoning:
+    provider: gateway
+    model: demo
+""")
+    cfg = load_config(project)
+    assert cfg.role("reasoning").provider.api == "responses"
+
+
 def test_dotenv_loaded_and_env_expands(project, monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_BASE_URL", raising=False)

@@ -2,9 +2,10 @@
 
 > Codex / agent guide. Claude Code reads `skills/llm-protocol-router/SKILL.md`; this file mirrors it for Codex and other agents. Keep the two in sync (same steps, same model IDs, same quickstart role = `reasoning`).
 
-One unified Python interface over two LLM wire protocols. Code references **role names** (`reasoning`, `fast`), not hardcoded model IDs; switching provider/model is a one-line `models.yaml` change. Two adapters underneath:
+One unified Python interface over provider protocol and API-shape combinations. Code references **role names** (`reasoning`, `fast`), not hardcoded model IDs; switching provider/model/API is a one-line `models.yaml` change.
 
-- `OpenAICompatAdapter` → any endpoint speaking `/v1/chat/completions`
+- `OpenAIResponsesAdapter` → OpenAI-compatible `/v1/responses` (preferred)
+- `OpenAICompatAdapter` → OpenAI-compatible `/v1/chat/completions` (legacy/explicit)
 - `AnthropicCompatAdapter` → any endpoint speaking `/v1/messages`
 
 ## When / why to use

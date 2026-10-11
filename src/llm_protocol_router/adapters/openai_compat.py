@@ -233,3 +233,108 @@ class OpenAICompatAdapter(Adapter):
                     id=acc["id"], name=acc["name"], arguments=args
                 )
             )
+
+
+class OpenAIResponsesAdapter(Adapter):
+    """OpenAI Responses API 适配器（/v1/responses）。"""
+
+    def __init__(self, provider: ProviderSpec, model: str, params: dict):
+        try:
+            from openai import OpenAI
+        except ImportError as e:
+            raise ProviderError("openai 包未安装；请运行 pip install openai") from e
+        self.provider = provider
+        self.model = model
+        self.default_params = params or {}
+        self.client = OpenAI(
+            api_key=provider.api_key,
+            base_url=provider.base_url,
+            default_headers=provider.extra_headers or None,
+        )
+
+    @staticmethod
+    def _input(messages: list[Message]) -> list[dict]:
+        out: list[dict] = []
+        for message in messages:
+            if message.role == "tool":
+                out.append({"type": "function_call_output", "call_id": message.tool_call_id, "output": message.content})
+                continue
+            if message.tool_calls:
+                for call in message.tool_calls:
+                    out.append({
+                        "type": "function_call",
+                        "call_id": call.id,
+                        "name": call.name,
+                        "arguments": json.dumps(call.arguments, ensure_ascii=False),
+                    })
+            if message.content or not message.tool_calls:
+                out.append({"role": message.role, "content": message.content})
+        return out
+
+    @staticmethod
+    def _tools(tools: list[Tool]) -> list[dict]:
+        return [{"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters} for t in tools]
+
+    @staticmethod
+    def _parse(response) -> ChatResponse:
+        content = str(getattr(response, "output_text", "") or "")
+        calls: list[ToolCall] = []
+        for item in getattr(response, "output", None) or []:
+            if getattr(item, "type", None) != "function_call":
+                continue
+            try:
+                args = json.loads(getattr(item, "arguments", "") or "{}")
+            except json.JSONDecodeError:
+                args = {"_raw": getattr(item, "arguments", "")}
+            calls.append(ToolCall(
+                id=getattr(item, "call_id", None) or getattr(item, "id", ""),
+                name=getattr(item, "name", ""),
+                arguments=args,
+            ))
+        usage_obj = getattr(response, "usage", None)
+        usage = {}
+        if usage_obj:
+            usage = {
+                "input_tokens": getattr(usage_obj, "input_tokens", 0),
+                "output_tokens": getattr(usage_obj, "output_tokens", 0),
+            }
+        status = getattr(response, "status", "completed")
+        reason = "tool_use" if calls else ("stop" if status == "completed" else "other")
+        return ChatResponse(content=content, tool_calls=calls, finish_reason=reason, usage=usage, raw=response)
+
+    def chat(self, messages: list[Message], *, tools: list[Tool] | None = None, response_format: dict | None = None, **kwargs) -> ChatResponse:
+        payload = {**self.default_params, **kwargs}
+        payload["model"] = self.model
+        payload["input"] = self._input(messages)
+        if "max_tokens" in payload:
+            payload["max_output_tokens"] = payload.pop("max_tokens")
+        if tools:
+            payload["tools"] = self._tools(tools)
+        if response_format and response_format.get("type") == "json_object":
+            payload["text"] = {"format": {"type": "json_object"}}
+        try:
+            response = self.client.responses.create(**payload)
+            return self._parse(response)
+        except Exception as error:
+            err = ProviderError(f"OpenAI Responses 端点调用失败 / OpenAI Responses endpoint call failed: {error}")
+            err.status_code = getattr(error, "status_code", None)
+            raise err from error
+
+    def stream(self, messages: list[Message], *, tools: list[Tool] | None = None, **kwargs) -> Iterator[StreamChunk]:
+        payload = {**self.default_params, **kwargs, "model": self.model, "input": self._input(messages), "stream": True}
+        if "max_tokens" in payload:
+            payload["max_output_tokens"] = payload.pop("max_tokens")
+        if tools:
+            payload["tools"] = self._tools(tools)
+        try:
+            events = self.client.responses.create(**payload)
+            for event in events:
+                event_type = getattr(event, "type", "")
+                if event_type == "response.output_text.delta":
+                    yield StreamChunk(delta_text=getattr(event, "delta", ""), raw=event)
+                elif event_type == "response.completed":
+                    yield StreamChunk(finish_reason="stop", raw=event)
+        except Exception as error:
+            err = ProviderError(f"OpenAI Responses 流式调用失败 / OpenAI Responses stream failed: {error}")
+            err.status_code = getattr(error, "status_code", None)
+            raise err from error

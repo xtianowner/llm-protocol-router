@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-protocol-router"
-version = "0.2.0"
-description = "Protocol-agnostic LLM client. Unified Python interface routes to either OpenAI-compatible (/v1/chat/completions) or Anthropic Messages-compatible (/v1/messages) endpoints. Code references roles, not model IDs — swap models by editing one line of YAML."
+version = "0.3.0"
+description = "Protocol-agnostic LLM client. Unified Python interface routes to OpenAI Responses, OpenAI Chat Completions, or Anthropic Messages endpoints."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

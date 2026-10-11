@@ -63,6 +63,7 @@ class ProviderSpec:
     api_key: str
     extra_headers: dict
     config_error: str | None = None
+    api: str = "chat_completions"  # openai: "responses" | "chat_completions"; anthropic: "messages"
 
     def __post_init__(self) -> None:
         if self.protocol not in ("openai", "anthropic"):
@@ -72,6 +73,13 @@ class ProviderSpec:
                 f"provider {self.name!r} has invalid protocol={self.protocol!r}, "
                 "only 'openai' | 'anthropic' are supported"
             )
+        if self.api not in ("responses", "chat_completions", "messages"):
+            raise ConfigError(
+                f"provider {self.name!r} 的 api={self.api!r} 不合法，"
+                "只支持 'responses' | 'chat_completions' | 'messages'"
+            )
+        if self.protocol == "anthropic" and self.api not in ("messages", "chat_completions"):
+            raise ConfigError("Anthropic provider 只能使用 Messages API；请设置 api: messages")
 
 
 @dataclass
@@ -165,6 +173,7 @@ def load_config(
                 f"provider {name!r} 缺 protocol 字段 / "
                 f"provider {name!r} is missing the protocol field"
             )
+        api = str(spec.get("api") or ("messages" if protocol == "anthropic" else "chat_completions")).strip().lower()
 
         config_error: str | None = None
         base_url = spec.get("base_url")
@@ -200,6 +209,7 @@ def load_config(
         providers[name] = ProviderSpec(
             name=name,
             protocol=protocol,
+            api=api,
             base_url=base_url,
             api_key=api_key,
             extra_headers=extra_headers,
