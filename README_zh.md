@@ -142,22 +142,48 @@ roles:
 
 providers:
   anthropic_official:
-    protocol: anthropic
+    type: anthropic                 # chat_completions | responses | anthropic
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
 
   deepseek:
-    protocol: openai
+    name: DeepSeek                  # 显示名，可选，缺省等于 id
+    type: chat_completions
     base_url: ${DEEPSEEK_BASE_URL}
     api_key_env: DEEPSEEK_API_KEY
+    models: [deepseek-chat]         # 可选：该服务商的模型 ID 清单，给设置页用
 ```
 
 规则：
 
 - `api_key_env` 指向环境变量名 —— **密钥永远不写进 YAML**
 - 非密钥字段支持 `${ENV_VAR}` 替换（`base_url` 很好用）
-- `protocol` 只能是 `openai` 或 `anthropic` 之一
+- `type`（接口类型）只能是 `chat_completions`、`responses`、`anthropic` 之一，一个字段搞定。旧写法 `protocol` + `api` 两个字段仍然能读，解析出的请求地址与之前完全一致；`type` 与 `protocol`/`api` 互相矛盾会报 `ConfigError`
+- `roles` 就是**默认模型**：`reasoning`（难活）和 `fast`（轻活、批量）是一等角色，项目可以再加自己的
 - role 里除 `provider` / `model` 之外的任何字段都会作为参数透传给 SDK 调用（`temperature`、`max_tokens`、`top_p`……）
+
+### 最终请求地址、检测、模型列表（0.4.0）
+
+```python
+from llm_protocol_router import load_config, resolve_endpoint, probe, list_models, requires_key_reentry
+
+provider = load_config(".").providers["deepseek"]
+provider.endpoint()                                   # 实际会请求的地址
+resolve_endpoint("responses", "https://api.example.com/v1")        # https://api.example.com/v1/responses
+resolve_endpoint("anthropic", "https://api.example.com", "models")  # https://api.example.com/v1/models
+list_models(provider)                                 # GET {base}/models（Anthropic: /v1/models）→ 排序后的模型 ID
+probe(provider, "deepseek-chat")                      # 发一次最小请求；失败抛 ConnectionCheckError(.code, .message)
+requires_key_reentry("https://a.example.com/v1", "https://b.example.com/v1")  # True（主机变了）；只改路径 → False
+```
+
+- `resolve_endpoint` 是最终请求地址的唯一实现，**不会自动补 `/v1`**：OpenAI 两类要把 `/v1` 写进 `base_url`；`anthropic` 类自己加 `v1/messages`。带查询串、`#` 片段或账号密码的地址不被接受（返回 `None`）。
+- `probe` / `list_models` 不跟随重定向，错误信息里不含密钥；错误码稳定（`invalid_key`、`not_found`、`rate_limited`、`redirect_refused` ……），HTTP 状态到错误码的对照表在 `conformance/probe-errors.json`。
+- Python 与 Node 两个实现共用的对拍样例：`conformance/endpoints.json`。
+- 要做「模型服务 / 默认模型」设置页？照 [`docs/settings-page-spec.md`](./docs/settings-page-spec.md) 做。
+
+## Node / TypeScript
+
+[`js/`](./js) 是 TypeScript 版：ESM、Node >= 20、只依赖一个 `yaml`、用内置 `fetch`。读同一份 `models.yaml` 与 `.env`（含 `${VAR}` 插值、按角色懒校验），三种适配器（Responses / Chat Completions / Anthropic Messages），支持普通调用、流式、工具调用、JSON 输出，另有 `resolveEndpoint` / `probe` / `listModels` / `requiresKeyReentry`。用法与「哪些没移植」见 [`js/README.md`](./js/README.md)。
 
 ### 切换模型 / 跨协议混用
 
@@ -211,6 +237,8 @@ roles:
 ├── src/llm_protocol_router/
 │   ├── client.py            # ChatClient
 │   ├── config.py            # .env + models.yaml 加载
+│   ├── endpoints.py         # resolve_endpoint / requires_key_reentry（最终请求地址的唯一实现）
+│   ├── check.py             # probe / list_models
 │   ├── types.py             # Message, Tool, ToolCall, ChatResponse, StreamChunk
 │   ├── errors.py            # AIClientError 异常体系
 │   ├── cli.py               # `llm-protocol-router init`
@@ -219,6 +247,9 @@ roles:
 │       ├── base.py
 │       ├── openai_compat.py
 │       └── anthropic_compat.py
+├── js/                      # Node/TypeScript 版（ESM，Node >= 20）
+├── conformance/             # 两个实现共用的对拍样例（endpoints.json、probe-errors.json）
+├── docs/settings-page-spec.md  # 「模型服务 / 默认模型」设置页标准规格
 ├── examples/                # hello_ai.py
 ├── tests/                   # 全部 mock，无需 API key（数量见 CI badge）
 ├── skills/llm-protocol-router/SKILL.md

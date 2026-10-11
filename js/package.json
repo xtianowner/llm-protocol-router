@@ -1,0 +1,25 @@
+{
+  "name": "llm-protocol-router",
+  "version": "0.4.0",
+  "description": "Protocol-agnostic LLM client (Node/TypeScript). Roles instead of model IDs; OpenAI Responses, OpenAI Chat Completions and Anthropic Messages behind one interface. Same models.yaml as the Python package.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "license": "MIT",
+  "author": "Tian",
+  "repository": { "type": "git", "url": "git+https://github.com/xtianowner/llm-protocol-router.git", "directory": "js" },
+  "homepage": "https://github.com/xtianowner/llm-protocol-router",
+  "keywords": ["llm", "openai", "anthropic", "claude", "router", "responses", "chat-completions", "models.yaml"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": { "yaml": "^2.5.0" },
+  "devDependencies": { "@types/node": "^20.14.0", "typescript": "^5.5.0" }
+}

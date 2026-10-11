@@ -1,0 +1,22 @@
+{
+  "purpose": "probe() / list_models() 的错误码对照表：HTTP 状态 → 错误码。Python 与 Node 版测试都读这一份 / HTTP status → error code table shared by both implementations.",
+  "status_codes": {
+    "301": "redirect_refused",
+    "302": "redirect_refused",
+    "303": "redirect_refused",
+    "307": "redirect_refused",
+    "308": "redirect_refused",
+    "400": "bad_request",
+    "401": "invalid_key",
+    "403": "forbidden",
+    "404": "not_found",
+    "408": "timeout",
+    "429": "rate_limited",
+    "502": "bad_gateway",
+    "503": "upstream_unavailable",
+    "504": "timeout"
+  },
+  "default_4xx": "http_error",
+  "default_5xx": "upstream_error",
+  "local_codes": ["no_endpoint", "no_key", "no_model", "unreachable", "timeout", "not_json", "bad_json", "unexpected_shape", "too_large"]
+}

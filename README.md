@@ -1,6 +1,6 @@
 # llm-protocol-router
 
-> Protocol-agnostic LLM client. One Python interface, two wire protocols, every provider.
+> Protocol-agnostic LLM client. One interface (Python and Node/TypeScript), three API shapes, every provider.
 
 [![PyPI](https://img.shields.io/pypi/v/llm-protocol-router.svg)](https://pypi.org/project/llm-protocol-router/)
 [![Python](https://img.shields.io/pypi/pyversions/llm-protocol-router.svg)](https://pypi.org/project/llm-protocol-router/)
@@ -161,22 +161,53 @@ roles:
 
 providers:
   anthropic_official:
-    protocol: anthropic
+    type: anthropic                 # chat_completions | responses | anthropic
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
 
   deepseek:
-    protocol: openai
+    name: DeepSeek                  # optional display name (defaults to the id)
+    type: chat_completions
     base_url: ${DEEPSEEK_BASE_URL}
     api_key_env: DEEPSEEK_API_KEY
+    models: [deepseek-chat]         # optional model-ID list, for settings UIs
 ```
 
 Rules:
 
 - `api_key_env` points at an environment variable name — **secrets never live in YAML**
 - Non-secret fields support `${ENV_VAR}` substitution (great for `base_url`)
-- `protocol` is exactly one of `openai` or `anthropic`
+- `type` is exactly one of `chat_completions`, `responses`, `anthropic` (one field). The legacy two-field form `protocol: openai|anthropic` + `api: chat_completions|responses|messages` still loads and resolves to the identical request URL; a `type` that contradicts `protocol`/`api` is a `ConfigError`
+- `roles` are the **default models**: `reasoning` (hard work) and `fast` (cheap, bulk) are first-class; projects may add more
 - Anything in a role that isn't `provider` / `model` is forwarded to the SDK call as a parameter (`temperature`, `max_tokens`, `top_p`, …)
+
+### Final request URL, probing, model lists (0.4.0)
+
+```python
+from llm_protocol_router import load_config, resolve_endpoint, probe, list_models, requires_key_reentry
+
+provider = load_config(".").providers["deepseek"]
+provider.endpoint()                                   # the exact URL that will be requested
+resolve_endpoint("responses", "https://api.example.com/v1")        # https://api.example.com/v1/responses
+resolve_endpoint("anthropic", "https://api.example.com", "models")  # https://api.example.com/v1/models
+list_models(provider)                                 # GET {base}/models (Anthropic: /v1/models) -> sorted IDs
+probe(provider, "deepseek-chat")                      # one minimal request; raises ConnectionCheckError(.code, .message)
+requires_key_reentry("https://a.example.com/v1", "https://b.example.com/v1")  # True (host changed); path-only -> False
+```
+
+- `resolve_endpoint` is the single implementation of the final URL. It does **not** auto-append `/v1`: OpenAI types need `/v1` in `base_url`; the `anthropic` type adds `v1/messages` itself. URLs with query strings, `#` fragments or credentials are rejected (`None`).
+- `probe` / `list_models` never follow redirects and never put the key in an error. Error codes are stable (`invalid_key`, `not_found`, `rate_limited`, `redirect_refused`, ...); the status-to-code table is `conformance/probe-errors.json`.
+- Shared test vectors for both implementations: `conformance/endpoints.json`.
+- Building a "Model services / Default models" settings page? Follow [`docs/settings-page-spec.md`](./docs/settings-page-spec.md).
+
+## Node / TypeScript
+
+[`js/`](./js) is a TypeScript port: ESM, Node >= 20, one dependency (`yaml`), built-in `fetch`. It reads the same `models.yaml` and `.env`, with `${VAR}` interpolation and per-role lazy validation, and implements the three adapters (Responses / Chat Completions / Anthropic Messages) with chat, streaming, tool calls, and JSON output, plus `resolveEndpoint` / `probe` / `listModels` / `requiresKeyReentry`. See [`js/README.md`](./js/README.md) for usage and for what is not ported.
+
+```ts
+import { ChatClient } from "llm-protocol-router";
+const r = await new ChatClient("reasoning").chat([{ role: "user", content: "hi" }]);
+```
 
 ## Mix-and-match example
 
@@ -194,7 +225,7 @@ roles:
     model: claude-sonnet-4-6
 ```
 
-Three protocols flavors, three providers, zero adapter code.
+Three API shapes, three providers, zero adapter code.
 
 ## Agent integrations
 
@@ -229,7 +260,7 @@ can integrate the router without you re-explaining the design.
 What this library **does not** do, by design:
 
 - **Retry / fallback / multi-provider routing** — build those on top
-- **Async API** — synchronous only for now
+- **Python async API** — the Python package is synchronous only for now (the Node port is promise-based)
 - **Anthropic-exclusive features in the unified abstraction** (prompt caching, extended thinking, batch, citations) — use the SDK escape hatch: `client.adapter.client` returns the underlying `openai.OpenAI` / `anthropic.Anthropic` instance, call it directly
 - **Vendor-specific SDKs** — every vendor is just a `base_url`
 
@@ -242,6 +273,8 @@ See [`LESSONS.md`](./LESSONS.md) for designs explicitly rejected (and why).
 ├── src/llm_protocol_router/
 │   ├── client.py            # ChatClient
 │   ├── config.py            # .env + models.yaml loader
+│   ├── endpoints.py         # resolve_endpoint / requires_key_reentry (single URL implementation)
+│   ├── check.py             # probe / list_models
 │   ├── types.py             # Message, Tool, ToolCall, ChatResponse, StreamChunk
 │   ├── errors.py            # AIClientError hierarchy
 │   ├── cli.py               # `llm-protocol-router init`
@@ -250,6 +283,9 @@ See [`LESSONS.md`](./LESSONS.md) for designs explicitly rejected (and why).
 │       ├── base.py
 │       ├── openai_compat.py
 │       └── anthropic_compat.py
+├── js/                      # Node/TypeScript port (ESM, Node >= 20)
+├── conformance/             # shared test vectors (endpoints.json, probe-errors.json) read by both ports
+├── docs/settings-page-spec.md  # standard spec for the "Model services / Default models" settings pages
 ├── examples/                # hello_ai.py
 ├── tests/                   # all mocked — no API keys needed (count tracked by the CI badge)
 ├── skills/llm-protocol-router/SKILL.md

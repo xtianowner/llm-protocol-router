@@ -1,13 +1,13 @@
 ---
 name: llm-protocol-router
-description: "Integrate AI models / LLMs into a Python project via the llm-protocol-router library. One unified interface over OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages, so code references role names instead of hardcoded model IDs and switching provider/model/API is a one-line YAML change."
+description: "Integrate AI models / LLMs into a Python or Node/TypeScript project via the llm-protocol-router library. One unified interface over OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages, so code references role names instead of hardcoded model IDs and switching provider/model/API is a one-line YAML change."
 ---
 
 > Note: this is the Claude Code skill. Codex and other agents read the mirrored guide at `AGENTS.md` in the repo root — keep the two in sync.
 
 # llm-protocol-router: One-shot AI model integration for Python projects
 
-Drop unified LLM access into a Python project in 5 steps. Uses the `llm-protocol-router` PyPI package — a thin, protocol-based router with two adapters:
+Drop unified LLM access into a Python (or Node/TypeScript, see below) project in 5 steps. Uses the `llm-protocol-router` package — a thin, protocol-based router with three adapters:
 
 - `OpenAIResponsesAdapter` → any endpoint speaking `/v1/responses` (preferred)
 - `OpenAICompatAdapter` → any endpoint speaking `/v1/chat/completions`
@@ -24,7 +24,7 @@ Code references roles (`reasoning` / `fast`), not model IDs. Switching models = 
 - User is bootstrapping a new project that needs AI capability
 - User wants multi-model routing (different roles to different models)
 
-**Skip when**: pure frontend (no Python backend); one-off prompt debugging (curl is enough); user explicitly opted out of a unified wrapper.
+**Skip when**: pure frontend (no Python or Node backend); one-off prompt debugging (curl is enough); user explicitly opted out of a unified wrapper.
 
 **Providers covered** (no per-provider SDK in your code — just a protocol + base_url):
 
@@ -156,17 +156,62 @@ Error messages are bilingual `中文 / English`; match on the stable English fra
 | `ConfigError: ... Config file not found: models.yaml` | Step 2 not done | Run `llm-protocol-router init` (or copy `models.yaml` to project root) |
 | `ConfigError: ... Environment variable XXX is not set (referenced by config)` | `.env` missing the var or not loaded | Check `.env` has `XXX=...` not commented out |
 | `ConfigError: ... Role 'reasoning' is not defined in models.yaml roles` | Role not in YAML | Add `roles.reasoning` block in `models.yaml` |
-| `ConfigError: ... has invalid protocol=...` | Wrote something other than `openai` / `anthropic` | Fix the provider's `protocol` field |
+| `ConfigError: ... has invalid protocol=...` / `invalid type=...` | Not `openai`/`anthropic`; or type not one of `chat_completions`/`responses`/`anthropic` | Fix the provider's `type` (or legacy `protocol`) field |
+| `ConfigError: ... type=... conflicts with protocol=...` | `type` plus a contradicting legacy field | Keep `type` alone |
 | `ProviderError: ... endpoint call failed: ... 401` | Bad API key | Check `.env` key value |
-| `ProviderError: ... endpoint call failed: ... 404` | Wrong `base_url` | OpenAI-compatible endpoints usually end with `/v1` |
+| `ProviderError: ... endpoint call failed: ... 404` | Wrong `base_url` | OpenAI types need `/v1` in `base_url` (never auto-added); the `anthropic` type must NOT end in `/v1`. Check `provider.endpoint()` |
 | `response_format` has no effect on Anthropic | Protocol doesn't support JSON mode | Constrain via prompt, or route role to an OpenAI-protocol provider |
 
 For the expanded failure→fix catalog see `knowledge/troubleshooting.md`.
 
+## Provider config model (0.4.0): type / name / models / default roles
+
+```yaml
+providers:
+  gateway:
+    name: My Gateway                 # optional display name (defaults to the id)
+    type: responses                  # chat_completions | responses | anthropic  (one field)
+    base_url: https://api.example.com/v1
+    api_key_env: GATEWAY_API_KEY     # keys only via env, never plaintext in YAML
+    models: [model-a, model-b]       # optional model-ID list (for settings UIs)
+roles:                               # default models = roles; reasoning / fast are first-class
+  reasoning: { provider: gateway, model: model-a, max_tokens: 4096 }
+  fast:      { provider: gateway, model: model-b }
+```
+
+- The legacy two-field form (`protocol: openai` + `api: responses`) still loads and resolves to the identical request URL. `type` plus a contradicting `protocol`/`api` is a `ConfigError`.
+- **Final request URL** = `resolve_endpoint(type, base_url)` — the single implementation, shared test vectors in `conformance/endpoints.json`. It does **not** auto-append `/v1`: OpenAI types need `/v1` in `base_url`; the `anthropic` type appends `v1/messages` itself (so `base_url` must not end in `/v1`). Query strings, `#` fragments and credentials in the URL are rejected.
+- `probe(provider, model)` sends one minimal request and raises `ConnectionCheckError` with a stable `.code` (`invalid_key`, `not_found`, `rate_limited`, `redirect_refused`, ...) and a human-readable message. `list_models(provider)` fetches model IDs (`GET {base}/models`; Anthropic `GET {base}/v1/models`). Neither follows redirects; neither leaks the key into errors.
+- `requires_key_reentry(old_url, new_url)` is true when protocol, host or port changed (the stored key must not travel to a new host), false for path-only edits.
+- Building a "Model services / Default models" settings page? Follow `docs/settings-page-spec.md`.
+
+```python
+from llm_protocol_router import load_config, probe, list_models, resolve_endpoint, requires_key_reentry
+cfg = load_config(".")
+p = cfg.providers["gateway"]
+print(p.endpoint())                       # final request URL
+print(list_models(p)); print(probe(p, "model-a").latency_ms)
+```
+
+## Node / TypeScript (0.4.0)
+
+The `js/` directory is a TypeScript port (ESM, Node >= 20, one dependency: `yaml`) that reads the **same** `models.yaml` (`${VAR}` interpolation, per-role lazy validation). Not on npm yet: `cd js && npm install && npm run build`, then `npm pack` and install the tarball. Details and the list of what is not ported: `js/README.md`.
+
+```ts
+import { ChatClient, probe, listModels, resolveEndpoint, requiresKeyReentry } from "llm-protocol-router";
+
+const client = new ChatClient("reasoning");                    // reads ./models.yaml and ./.env
+const r = await client.chat([{ role: "user", content: "hi" }], { tools: [/* Tool[] */], responseFormat: { type: "json_object" } });
+console.log(r.content, r.toolCalls, r.finishReason, r.usage);  // usage = { inputTokens, outputTokens }
+for await (const ch of client.stream([{ role: "user", content: "hi" }])) process.stdout.write(ch.deltaText);
+```
+
+Tool-calling loop is the same shape as Python: append `{ role: "assistant", toolCalls }` then `{ role: "tool", toolCallId, content }` and call `chat` again.
+
 ## Design boundaries (do not exceed)
 
 - **Out of unified surface**: prompt caching, extended thinking, batch, citations, vision input — these are Anthropic-specific. Use the escape hatch `client.adapter.client` to get the underlying SDK instance and call it directly.
-- **Out of library scope**: retry, fallback, multi-provider auto-failover, async API. Build on top.
+- **Out of library scope**: retry, fallback, multi-provider auto-failover, Python async API. Build on top.
 - **No new dependencies** unless adding a new wire protocol (e.g. Gemini native).
 
 ## Knowledge base (consult and grow it)
@@ -182,5 +227,6 @@ This skill carries a modular, growing knowledge store under `knowledge/`. It is 
 ## Reference
 
 - Library: [llm-protocol-router on PyPI](https://pypi.org/project/llm-protocol-router/) (pre-publish: `pip install git+https://github.com/xtianowner/llm-protocol-router.git`)
+- Node/TypeScript port: `js/README.md`; settings-page standard: `docs/settings-page-spec.md`; shared vectors: `conformance/`
 - Source + issues: [GitHub repo](https://github.com/xtianowner/llm-protocol-router)
 - Design rationale & rejected alternatives: see `LESSONS.md` in repo

@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from .endpoints import TYPE_TO_PROTOCOL, normalize_type, resolve_endpoint, type_of
 from .errors import ConfigError, MissingEnvVarError
+
+DEFAULT_BASE_URL = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com"}
 
 _ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -64,8 +67,12 @@ class ProviderSpec:
     extra_headers: dict
     config_error: str | None = None
     api: str = "chat_completions"  # openai: "responses" | "chat_completions"; anthropic: "messages"
+    display_name: str = ""  # 显示名（yaml 的 name；缺省等于 id）
+    models: list = field(default_factory=list)  # 该服务商可用模型 ID 清单（yaml 的 models，可选，仅供 UI / 校验参考）
 
     def __post_init__(self) -> None:
+        if not self.display_name:
+            self.display_name = self.name
         if self.protocol not in ("openai", "anthropic"):
             raise ConfigError(
                 f"provider {self.name!r} 的 protocol={self.protocol!r} 不合法，"
@@ -80,6 +87,15 @@ class ProviderSpec:
             )
         if self.protocol == "anthropic" and self.api not in ("messages", "chat_completions"):
             raise ConfigError("Anthropic provider 只能使用 Messages API；请设置 api: messages")
+
+    @property
+    def api_type(self) -> str:
+        """合成后的接口类型：chat_completions | responses | anthropic。"""
+        return type_of(self.protocol, self.api)
+
+    def endpoint(self, kind: str = "chat") -> str | None:
+        """该 provider 最终请求地址（resolve_endpoint 的便捷封装）。base_url 未配置时按官方 SDK 缺省地址计算。"""
+        return resolve_endpoint(self.api_type, self.base_url or DEFAULT_BASE_URL.get(self.protocol), kind)
 
 
 @dataclass
@@ -120,6 +136,44 @@ def _load_dotenv_if_present(env_path: Path) -> None:
         v = v.strip().strip('"').strip("'")
         if k and k not in os.environ:
             os.environ[k] = v
+
+
+def _resolve_type(name: str, spec: dict) -> tuple[str, str]:
+    """解析 (protocol, api)。
+
+    新写法：`type: chat_completions | responses | anthropic` 一个字段。
+    旧写法：`protocol` + `api` 两个字段（0.3.0 及以前），继续支持，结果与 0.3.0 完全一致。
+    两种写法同时出现且互相矛盾 → ConfigError。
+    """
+    protocol = spec.get("protocol")
+    api_raw = spec.get("api")
+    type_raw = spec.get("type")
+    if type_raw is not None and str(type_raw).strip() != "":
+        t = normalize_type(type_raw)
+        if t is None:
+            raise ConfigError(
+                f"provider {name!r} 的 type={type_raw!r} 不合法，只支持 'chat_completions' | 'responses' | 'anthropic' / "
+                f"provider {name!r} has invalid type={type_raw!r}"
+            )
+        want_protocol, want_api = TYPE_TO_PROTOCOL[t]
+        if protocol and str(protocol) != want_protocol:
+            raise ConfigError(
+                f"provider {name!r} 的 type={t!r} 与 protocol={protocol!r} 矛盾；只写 type 即可 / "
+                f"provider {name!r}: type={t!r} conflicts with protocol={protocol!r}; use type alone"
+            )
+        if api_raw and str(api_raw).strip().lower() != want_api:
+            raise ConfigError(
+                f"provider {name!r} 的 type={t!r} 与 api={api_raw!r} 矛盾；只写 type 即可 / "
+                f"provider {name!r}: type={t!r} conflicts with api={api_raw!r}; use type alone"
+            )
+        return want_protocol, want_api
+    if not protocol:
+        raise ConfigError(
+            f"provider {name!r} 缺 protocol 字段（或使用新写法 type） / "
+            f"provider {name!r} is missing the protocol field (or use the new `type` field)"
+        )
+    api = str(api_raw or ("messages" if protocol == "anthropic" else "chat_completions")).strip().lower()
+    return protocol, api
 
 
 def load_config(
@@ -167,13 +221,14 @@ def load_config(
     # 结构类错误（缺 protocol / 缺 api_key_env / 协议名不合法）仍即时抛（yaml 写错必须修）。
     providers: dict[str, ProviderSpec] = {}
     for name, spec in providers_raw.items():
-        protocol = spec.get("protocol")
-        if not protocol:
+        protocol, api = _resolve_type(name, spec)
+        display_name = str(spec.get("name") or name)
+        models_raw = spec.get("models") or []
+        if not isinstance(models_raw, list) or not all(isinstance(m, str) for m in models_raw):
             raise ConfigError(
-                f"provider {name!r} 缺 protocol 字段 / "
-                f"provider {name!r} is missing the protocol field"
+                f"provider {name!r} 的 models 必须是字符串列表 / "
+                f"provider {name!r}: models must be a list of strings"
             )
-        api = str(spec.get("api") or ("messages" if protocol == "anthropic" else "chat_completions")).strip().lower()
 
         config_error: str | None = None
         base_url = spec.get("base_url")
@@ -214,6 +269,8 @@ def load_config(
             api_key=api_key,
             extra_headers=extra_headers,
             config_error=config_error,
+            display_name=display_name,
+            models=list(models_raw),
         )
 
     roles: dict[str, RoleSpec] = {}

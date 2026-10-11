@@ -1,16 +1,37 @@
 # Changelog
 
-## [0.3.0] - 2026-09-03
-
-- Add OpenAI Responses API adapter (`api: responses`) alongside explicit Chat Completions compatibility.
-- Validate provider protocol and API shape independently; Anthropic providers remain on Messages.
-
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-10-11
+
+### Added
+- **Cherry Studio-style provider config.** Provider fields `type` (one field: `chat_completions | responses | anthropic`),
+  `name` (display name, defaults to the id) and `models` (optional model-ID list). The legacy `protocol` + `api` form keeps loading
+  and resolves to the identical request URL; a `type` that contradicts `protocol`/`api` raises `ConfigError`.
+  `ProviderSpec` gains `display_name`, `models`, `api_type` and `endpoint()`.
+- `resolve_endpoint(type, base_url, kind="chat"|"models")`: the single implementation of the final request URL
+  (no automatic `/v1`; Anthropic appends `v1/`). `requires_key_reentry(old_url, new_url)`: true when protocol, host or port changed.
+- `probe(provider, model)` (one minimal request) and `list_models(provider)` with stable, human-readable error codes
+  (`ConnectionCheckError.code`); key-bearing requests never follow redirects and keys never appear in errors.
+- `conformance/endpoints.json` (53 endpoint vectors + models-URL and key-reentry vectors) and `conformance/probe-errors.json`,
+  shared by the Python and Node test suites; Python additionally replays the vectors against the real OpenAI/Anthropic SDKs.
+- **Node/TypeScript port** in `js/` (ESM, Node >= 20, one dependency `yaml`): same `models.yaml`, three adapters, chat / stream /
+  tools / JSON output, `resolveEndpoint` / `probe` / `listModels` / `requiresKeyReentry`.
+- `docs/settings-page-spec.md`: standard spec for the "Model services / Default models" settings pages.
+
+### Changed
+- Template `models.yaml` uses `type:`; the `deepseek` provider now uses `chat_completions` (it was set to `responses` in 0.3.0).
+- SKILL.md and AGENTS.md cover both Python and Node.
+
+## [0.3.0] - 2026-09-03
+
+- Add OpenAI Responses API adapter (`api: responses`) alongside explicit Chat Completions compatibility.
+- Validate provider protocol and API shape independently; Anthropic providers remain on Messages.
 
 ## [0.2.0] - 2026-07-11
 

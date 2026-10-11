@@ -5,7 +5,9 @@
 # 切换模型 = 改下面的 roles 段一行；切换 provider = 改 roles.<role>.provider 字段。
 #
 # 字段说明：
-#   providers.<name>.protocol     : openai | anthropic     （只看协议形状，不看 vendor）
+#   providers.<name>.type         : chat_completions | responses | anthropic   （接口类型，一个字段；旧写法 protocol + api 仍可用）
+#   providers.<name>.name         : 显示名（可选，缺省等于 <name>；给设置页用）
+#   providers.<name>.models       : 该服务商可用的模型 ID 清单（可选，给设置页用）
 #   providers.<name>.base_url     : 该协议端点；可用 ${ENV} 占位
 #   providers.<name>.api_key_env  : 从哪个环境变量读 key（不允许在此处写明文）
 #   providers.<name>.extra_headers: 透传 header（可选）
@@ -50,57 +52,55 @@ providers:
   # ====== Anthropic Messages 兼容协议（/v1/messages） ======
 
   anthropic_official:
-    protocol: anthropic
-    api: messages
+    type: anthropic
     base_url: https://api.anthropic.com
     api_key_env: ANTHROPIC_API_KEY
 
   # bedrock_claude:
-  #   protocol: anthropic
+  #   type: anthropic
   #   base_url: ${BEDROCK_BASE_URL}
   #   api_key_env: BEDROCK_API_KEY
   #   # Bedrock model id form, e.g. anthropic.claude-opus-4-8
 
   # moonshot_anthropic:
-  #   protocol: anthropic
+  #   type: anthropic
   #   base_url: ${MOONSHOT_ANTHROPIC_BASE_URL}
   #   api_key_env: MOONSHOT_API_KEY
 
   # zhipu_anthropic:
-  #   protocol: anthropic
+  #   type: anthropic
   #   base_url: ${ZHIPU_ANTHROPIC_BASE_URL}
   #   api_key_env: ZHIPU_API_KEY
 
-  # ====== OpenAI 兼容协议（/v1/chat/completions） ======
+  # ====== OpenAI 系：type 选 responses（/v1/responses）或 chat_completions（/v1/chat/completions） ======
+  # 注意：base_url 要自己带 /v1（OpenAI 两类不会自动补）；anthropic 类会自己加 /v1，base_url 不要带。
 
   openai_official:
-    protocol: openai
-    api: responses
+    type: responses
     base_url: https://api.openai.com/v1
     api_key_env: OPENAI_API_KEY
 
   deepseek:
-    protocol: openai
-    api: responses
+    type: chat_completions
     base_url: ${DEEPSEEK_BASE_URL}
     api_key_env: DEEPSEEK_API_KEY
 
   # qwen:
-  #   protocol: openai
+  #   type: chat_completions
   #   base_url: ${DASHSCOPE_BASE_URL}
   #   api_key_env: DASHSCOPE_API_KEY
 
   # moonshot:
-  #   protocol: openai
+  #   type: chat_completions
   #   base_url: ${MOONSHOT_BASE_URL}
   #   api_key_env: MOONSHOT_API_KEY
 
   # zhipu:
-  #   protocol: openai
+  #   type: chat_completions
   #   base_url: ${ZHIPU_BASE_URL}
   #   api_key_env: ZHIPU_API_KEY
 
   # local_vllm:
-  #   protocol: openai
+  #   type: chat_completions
   #   base_url: ${LOCAL_BASE_URL}
   #   api_key_env: LOCAL_API_KEY

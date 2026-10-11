@@ -9,7 +9,7 @@
       "name": "llm-protocol-router",
       "source": "./",
       "description": "Protocol-agnostic LLM client for Python plus a Claude Code skill that one-shot integrates AI model access (OpenAI- and Anthropic-protocol providers) into any Python project.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }

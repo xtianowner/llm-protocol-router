@@ -1,0 +1,505 @@
+{
+ "purpose": "resolve_endpoint / requires_key_reentry 对拍样例。Python 与 Node 版测试都读这一份，必须全过；chat 样例另由 tests/test_conformance.py 用真实官方 SDK 复核。type 取值 chat_completions | responses | anthropic。expect 为 null 表示地址不被接受。",
+ "rules": [
+  "主机名转小写，去掉协议默认端口（https 443、http 80）；路径大小写原样；首尾空白先去掉",
+  "路径末尾没有 / 就补一个（已有的不动，// 原样保留）",
+  "接上后缀：chat_completions → chat/completions；responses → responses；anthropic → v1/messages；模型列表后缀 models / v1/models",
+  "不会自动补 /v1：OpenAI 两类的地址要自己带 /v1；Anthropic 类自己加 /v1，地址不要再带 /v1",
+  "空地址、不是 http(s)、没有主机名、端口非法、带账号密码 / 查询串 / # 片段：不接受，expect 为 null",
+  "requires_key_reentry：协议、主机（小写）或端口变了为 true；只改路径为 false；任一边解析不了为 true"
+ ],
+ "cases": [
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/",
+   "expect": "https://api.example.com/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/",
+   "expect": "https://api.example.com/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/",
+   "expect": "https://api.example.com/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1/",
+   "expect": "https://api.example.com/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/v1/",
+   "expect": "https://api.example.com/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1/",
+   "expect": "https://api.example.com/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://relay.example.com/openai/v1",
+   "expect": "https://relay.example.com/openai/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://relay.example.com/openai/v1",
+   "expect": "https://relay.example.com/openai/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://relay.example.com/openai/v1",
+   "expect": "https://relay.example.com/openai/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://API.Example.com/V1",
+   "expect": "https://api.example.com/V1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://API.Example.com/V1",
+   "expect": "https://api.example.com/V1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://API.Example.com/V1",
+   "expect": "https://api.example.com/V1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com:443/v1",
+   "expect": "https://api.example.com/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com:443/v1",
+   "expect": "https://api.example.com/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com:443/v1",
+   "expect": "https://api.example.com/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com:8443/v1",
+   "expect": "https://api.example.com:8443/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com:8443/v1",
+   "expect": "https://api.example.com:8443/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com:8443/v1",
+   "expect": "https://api.example.com:8443/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://gateway.example.net",
+   "expect": "https://gateway.example.net/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://gateway.example.net",
+   "expect": "https://gateway.example.net/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://gateway.example.net",
+   "expect": "https://gateway.example.net/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.anthropic.com",
+   "expect": "https://api.anthropic.com/chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.anthropic.com",
+   "expect": "https://api.anthropic.com/responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.anthropic.com",
+   "expect": "https://api.anthropic.com/v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1//",
+   "expect": "https://api.example.com/v1//chat/completions",
+   "source": "blog-42"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/v1//",
+   "expect": "https://api.example.com/v1//responses",
+   "source": "blog-42"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1//",
+   "expect": "https://api.example.com/v1//v1/messages",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "",
+   "expect": null,
+   "note": "空地址",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1?key=x",
+   "expect": null,
+   "note": "带查询串",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://user:pw@api.example.com/v1",
+   "expect": null,
+   "note": "带账号密码",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1#",
+   "expect": null,
+   "note": "带 # 片段（Cherry Studio 的「不自动拼」写法，router 不支持）",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "ftp://api.example.com",
+   "expect": null,
+   "note": "不是 http(s)",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "api.example.com/v1",
+   "expect": null,
+   "note": "没写协议",
+   "source": "blog-42"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "HTTPS://API.Example.com/V1",
+   "expect": "https://api.example.com/V1/chat/completions",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "http://api.example.com:80/v1",
+   "expect": "http://api.example.com/v1/responses",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "http://api.example.com:80",
+   "expect": "http://api.example.com/v1/messages",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "  https://api.example.com/v1  ",
+   "expect": "https://api.example.com/v1/chat/completions",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "http://[::1]:8080/v1",
+   "expect": "http://[::1]:8080/v1/chat/completions",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://[2001:db8::1]/v1",
+   "expect": "https://[2001:db8::1]/v1/responses",
+   "source": "added-0.4.0"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com:99999/v1",
+   "expect": null,
+   "source": "added-0.4.0",
+   "note": "端口超范围"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com:abc/v1",
+   "expect": null,
+   "source": "added-0.4.0",
+   "note": "端口不是数字"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https:///v1",
+   "expect": null,
+   "source": "added-0.4.0",
+   "note": "没有主机名"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1?",
+   "expect": null,
+   "source": "added-0.4.0",
+   "note": "只有一个 ?"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/#",
+   "expect": null,
+   "source": "added-0.4.0",
+   "note": "只有一个 #"
+  }
+ ],
+ "models_cases": [
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/models"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/models"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://API.Example.com:443/v1/",
+   "expect": "https://api.example.com/v1/models"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/models"
+  },
+  {
+   "type": "chat_completions",
+   "baseUrl": "https://api.example.com/v1?x=1",
+   "expect": null
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/models"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/models"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://API.Example.com:443/v1/",
+   "expect": "https://api.example.com/v1/models"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/models"
+  },
+  {
+   "type": "responses",
+   "baseUrl": "https://api.example.com/v1?x=1",
+   "expect": null
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com",
+   "expect": "https://api.example.com/v1/models"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1",
+   "expect": "https://api.example.com/v1/v1/models"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://API.Example.com:443/v1/",
+   "expect": "https://api.example.com/v1/v1/models"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "http://127.0.0.1:11434/v1",
+   "expect": "http://127.0.0.1:11434/v1/v1/models"
+  },
+  {
+   "type": "anthropic",
+   "baseUrl": "https://api.example.com/v1?x=1",
+   "expect": null
+  }
+ ],
+ "key_reentry_cases": [
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.com/v2",
+   "expect": false,
+   "note": "只改路径"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.com",
+   "expect": false,
+   "note": "去掉路径"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://API.EXAMPLE.com/v1",
+   "expect": false,
+   "note": "主机大小写不算变"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.com:443/v1",
+   "expect": false,
+   "note": "显式默认端口不算变"
+  },
+  {
+   "old": "http://api.example.com:80/v1",
+   "new": "http://api.example.com/v1",
+   "expect": false,
+   "note": "http 默认端口"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.org/v1",
+   "expect": true,
+   "note": "换主机"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://relay.api.example.com/v1",
+   "expect": true,
+   "note": "换子域名"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.com:8443/v1",
+   "expect": true,
+   "note": "换端口"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "http://api.example.com/v1",
+   "expect": true,
+   "note": "https 降到 http（协议变）"
+  },
+  {
+   "old": "http://api.example.com/v1",
+   "new": "https://api.example.com/v1",
+   "expect": true,
+   "note": "http 升到 https（协议变）"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "",
+   "expect": true,
+   "note": "新地址为空"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "not a url",
+   "expect": true,
+   "note": "新地址解析不了"
+  },
+  {
+   "old": "",
+   "new": "https://api.example.com/v1",
+   "expect": true,
+   "note": "旧地址为空（保守：当作变了）"
+  },
+  {
+   "old": "https://api.example.com/v1",
+   "new": "https://api.example.com:99999/v1",
+   "expect": true,
+   "note": "新端口非法"
+  }
+ ]
+}
