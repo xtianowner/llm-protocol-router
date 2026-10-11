@@ -1,4 +1,8 @@
-"""probe / list_models：用假 opener，不出网。错误码对照表读 conformance/probe-errors.json（与 Node 版共用）。"""
+"""probe / list_models：用假 opener，不出网。
+
+错误码对照表读 conformance/probe-errors.json（与 Node 版共用）。
+"""
+
 from __future__ import annotations
 
 import io
@@ -11,7 +15,11 @@ import pytest
 from llm_protocol_router import ConnectionCheckError, list_models, probe
 from llm_protocol_router.config import ProviderSpec
 
-TABLE = json.loads((Path(__file__).resolve().parents[1] / "conformance" / "probe-errors.json").read_text(encoding="utf-8"))
+TABLE = json.loads(
+    (Path(__file__).resolve().parents[1] / "conformance" / "probe-errors.json").read_text(
+        encoding="utf-8"
+    )
+)
 KEY = "sk-test-secret-123"
 
 
@@ -32,8 +40,14 @@ class FakeResp:
 
 
 def prov(api_type="chat_completions", base="https://api.example.com/v1", key=KEY):
-    proto, api = {"chat_completions": ("openai", "chat_completions"), "responses": ("openai", "responses"), "anthropic": ("anthropic", "messages")}[api_type]
-    return ProviderSpec(name="p", protocol=proto, api=api, base_url=base, api_key=key, extra_headers={})
+    proto, api = {
+        "chat_completions": ("openai", "chat_completions"),
+        "responses": ("openai", "responses"),
+        "anthropic": ("anthropic", "messages"),
+    }[api_type]
+    return ProviderSpec(
+        name="p", protocol=proto, api=api, base_url=base, api_key=key, extra_headers={}
+    )
 
 
 def recorder(*responses):
@@ -60,11 +74,14 @@ OK = {
 }
 
 
-@pytest.mark.parametrize("t,suffix,header", [
-    ("chat_completions", "/v1/chat/completions", "authorization"),
-    ("responses", "/v1/responses", "authorization"),
-    ("anthropic", "/v1/messages", "x-api-key"),
-])
+@pytest.mark.parametrize(
+    "t,suffix,header",
+    [
+        ("chat_completions", "/v1/chat/completions", "authorization"),
+        ("responses", "/v1/responses", "authorization"),
+        ("anthropic", "/v1/messages", "x-api-key"),
+    ],
+)
 def test_probe_ok_hits_resolved_endpoint(t, suffix, header):
     base = "https://api.example.com" if t == "anthropic" else "https://api.example.com/v1"
     opener, calls = recorder(FakeResp(OK[t]))
@@ -75,7 +92,11 @@ def test_probe_ok_hits_resolved_endpoint(t, suffix, header):
     assert json.loads(calls[0].data)["model"] == "m1"
 
 
-@pytest.mark.parametrize("status,code", [(int(k), v) for k, v in TABLE["status_codes"].items()] + [(418, TABLE["default_4xx"]), (500, TABLE["default_5xx"])])
+@pytest.mark.parametrize(
+    "status,code",
+    [(int(k), v) for k, v in TABLE["status_codes"].items()]
+    + [(418, TABLE["default_4xx"]), (500, TABLE["default_5xx"])],
+)
 def test_status_to_code(status, code):
     opener, _ = recorder(http_error(status))
     with pytest.raises(ConnectionCheckError) as ei:
@@ -103,7 +124,11 @@ def test_local_errors():
     with pytest.raises(ConnectionCheckError) as e:
         probe(prov(), "m", opener=opener)
     assert e.value.code == "timeout"
-    for resp, code in [(FakeResp(b"<html>", ctype="text/html"), "not_json"), (FakeResp(b"{oops", ctype="application/json"), "bad_json"), (FakeResp({"x": 1}), "unexpected_shape")]:
+    for resp, code in [
+        (FakeResp(b"<html>", ctype="text/html"), "not_json"),
+        (FakeResp(b"{oops", ctype="application/json"), "bad_json"),
+        (FakeResp({"x": 1}), "unexpected_shape"),
+    ]:
         opener, _ = recorder(resp)
         with pytest.raises(ConnectionCheckError) as e:
             probe(prov(), "m", opener=opener)
@@ -113,14 +138,18 @@ def test_local_errors():
 def test_probe_retries_with_max_completion_tokens():
     opener, calls = recorder(http_error(400), FakeResp(OK["chat_completions"]))
     assert probe(prov(), "m", opener=opener).ok
-    assert "max_tokens" in json.loads(calls[0].data) and "max_completion_tokens" in json.loads(calls[1].data)
+    assert "max_tokens" in json.loads(calls[0].data) and "max_completion_tokens" in json.loads(
+        calls[1].data
+    )
 
 
 def test_list_models_openai_and_anthropic():
     body = {"data": [{"id": "b"}, {"id": "a"}, {"id": "a"}, {"id": 3}, {}]}
     opener, calls = recorder(FakeResp(body))
     assert list_models(prov(), opener=opener) == ["a", "b"]
-    assert calls[0].full_url == "https://api.example.com/v1/models" and calls[0].get_method() == "GET"
+    assert (
+        calls[0].full_url == "https://api.example.com/v1/models" and calls[0].get_method() == "GET"
+    )
     opener, calls = recorder(FakeResp(body))
     assert list_models(prov("anthropic", "https://api.example.com"), opener=opener) == ["a", "b"]
     assert calls[0].full_url == "https://api.example.com/v1/models?limit=1000"

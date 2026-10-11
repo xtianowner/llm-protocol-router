@@ -5,6 +5,7 @@
 - yaml 里非密钥字段允许 ${VAR} 占位，加载时展开
 - 代码层只引"角色名"，角色 → provider+model 的映射全在 yaml
 """
+
 from __future__ import annotations
 
 import os
@@ -68,7 +69,9 @@ class ProviderSpec:
     config_error: str | None = None
     api: str = "chat_completions"  # openai: "responses" | "chat_completions"; anthropic: "messages"
     display_name: str = ""  # 显示名（yaml 的 name；缺省等于 id）
-    models: list = field(default_factory=list)  # 该服务商可用模型 ID 清单（yaml 的 models，可选，仅供 UI / 校验参考）
+    models: list = field(
+        default_factory=list
+    )  # 该服务商可用模型 ID 清单（yaml 的 models，可选，仅供 UI / 校验参考）
 
     def __post_init__(self) -> None:
         if not self.display_name:
@@ -94,8 +97,13 @@ class ProviderSpec:
         return type_of(self.protocol, self.api)
 
     def endpoint(self, kind: str = "chat") -> str | None:
-        """该 provider 最终请求地址（resolve_endpoint 的便捷封装）。base_url 未配置时按官方 SDK 缺省地址计算。"""
-        return resolve_endpoint(self.api_type, self.base_url or DEFAULT_BASE_URL.get(self.protocol), kind)
+        """该 provider 最终请求地址（resolve_endpoint 的便捷封装）。
+
+        base_url 未配置时按官方 SDK 缺省地址计算。
+        """
+        return resolve_endpoint(
+            self.api_type, self.base_url or DEFAULT_BASE_URL.get(self.protocol), kind
+        )
 
 
 @dataclass
@@ -152,14 +160,16 @@ def _resolve_type(name: str, spec: dict) -> tuple[str, str]:
         t = normalize_type(type_raw)
         if t is None:
             raise ConfigError(
-                f"provider {name!r} 的 type={type_raw!r} 不合法，只支持 'chat_completions' | 'responses' | 'anthropic' / "
+                f"provider {name!r} 的 type={type_raw!r} 不合法，"
+                "只支持 'chat_completions' | 'responses' | 'anthropic' / "
                 f"provider {name!r} has invalid type={type_raw!r}"
             )
         want_protocol, want_api = TYPE_TO_PROTOCOL[t]
         if protocol and str(protocol) != want_protocol:
             raise ConfigError(
                 f"provider {name!r} 的 type={t!r} 与 protocol={protocol!r} 矛盾；只写 type 即可 / "
-                f"provider {name!r}: type={t!r} conflicts with protocol={protocol!r}; use type alone"
+                f"provider {name!r}: type={t!r} conflicts with protocol={protocol!r}; "
+                "use type alone"
             )
         if api_raw and str(api_raw).strip().lower() != want_api:
             raise ConfigError(
@@ -172,7 +182,11 @@ def _resolve_type(name: str, spec: dict) -> tuple[str, str]:
             f"provider {name!r} 缺 protocol 字段（或使用新写法 type） / "
             f"provider {name!r} is missing the protocol field (or use the new `type` field)"
         )
-    api = str(api_raw or ("messages" if protocol == "anthropic" else "chat_completions")).strip().lower()
+    api = (
+        str(api_raw or ("messages" if protocol == "anthropic" else "chat_completions"))
+        .strip()
+        .lower()
+    )
     return protocol, api
 
 
@@ -200,9 +214,7 @@ def load_config(
 
     cfg_path = root / models_file
     if not cfg_path.is_file():
-        raise ConfigError(
-            f"找不到配置文件 {cfg_path} / Config file not found: {cfg_path}"
-        )
+        raise ConfigError(f"找不到配置文件 {cfg_path} / Config file not found: {cfg_path}")
 
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     providers_raw = raw.get("providers") or {}
@@ -212,9 +224,7 @@ def load_config(
             f"{cfg_path} 缺 providers 段 / {cfg_path} is missing the providers section"
         )
     if not roles_raw:
-        raise ConfigError(
-            f"{cfg_path} 缺 roles 段 / {cfg_path} is missing the roles section"
-        )
+        raise ConfigError(f"{cfg_path} 缺 roles 段 / {cfg_path} is missing the roles section")
 
     # 环境类缺口（缺 key / ${VAR} 未设置）按 provider 记录、不在加载期抛：
     # 多 provider 配置下，某一列没配好不应连坐拖死用其它 provider 的角色；
@@ -235,7 +245,7 @@ def load_config(
         if base_url is not None:
             try:
                 base_url = _expand_env(base_url)
-            except MissingEnvVarError as e:   # 结构类错误（占位符格式错）不在此吞，照旧即时抛
+            except MissingEnvVarError as e:  # 结构类错误（占位符格式错）不在此吞，照旧即时抛
                 config_error = str(e)
                 base_url = None
 
@@ -278,8 +288,7 @@ def load_config(
         prov_name = spec.get("provider")
         if not prov_name:
             raise ConfigError(
-                f"role {name!r} 缺 provider 字段 / "
-                f"role {name!r} is missing the provider field"
+                f"role {name!r} 缺 provider 字段 / role {name!r} is missing the provider field"
             )
         if prov_name not in providers:
             raise ConfigError(
@@ -289,8 +298,7 @@ def load_config(
         model = spec.get("model")
         if not model:
             raise ConfigError(
-                f"role {name!r} 缺 model 字段 / "
-                f"role {name!r} is missing the model field"
+                f"role {name!r} 缺 model 字段 / role {name!r} is missing the model field"
             )
         params = {k: v for k, v in spec.items() if k not in ("provider", "model")}
         roles[name] = RoleSpec(

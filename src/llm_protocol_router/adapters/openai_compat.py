@@ -2,6 +2,7 @@
 
 适用：OpenAI / Azure / DeepSeek / Qwen / Moonshot / OpenRouter / vLLM / Ollama / 自建 gateway 等。
 """
+
 from __future__ import annotations
 
 import json
@@ -27,7 +28,6 @@ def _normalize_finish_reason(raw: str | None) -> str:
 
 
 class OpenAICompatAdapter(Adapter):
-
     def __init__(self, provider: ProviderSpec, model: str, params: dict):
         try:
             from openai import OpenAI
@@ -125,9 +125,7 @@ class OpenAICompatAdapter(Adapter):
                     args = json.loads(tc.function.arguments or "{}")
                 except json.JSONDecodeError:
                     args = {"_raw": tc.function.arguments}
-                tool_calls.append(
-                    ToolCall(id=tc.id, name=tc.function.name, arguments=args)
-                )
+                tool_calls.append(ToolCall(id=tc.id, name=tc.function.name, arguments=args))
 
         usage: dict = {}
         if getattr(resp, "usage", None):
@@ -183,8 +181,9 @@ class OpenAICompatAdapter(Adapter):
                 yield from self._flush_stream_tool_calls(tool_acc)
                 tool_acc = {}
                 yield StreamChunk(
-                    finish_reason=(_normalize_finish_reason(finish_reason)
-                                   if finish_reason else None),
+                    finish_reason=(
+                        _normalize_finish_reason(finish_reason) if finish_reason else None
+                    ),
                     usage=usage,
                     raw=ev,
                 )
@@ -198,10 +197,8 @@ class OpenAICompatAdapter(Adapter):
             if getattr(delta, "content", None):
                 chunk.delta_text = delta.content
             # 累积 tool_call 片段（delta.tool_calls 每项带 .index/.id/.function.*）
-            for tc in (getattr(delta, "tool_calls", None) or []):
-                acc = tool_acc.setdefault(
-                    tc.index, {"id": None, "name": None, "arguments": ""}
-                )
+            for tc in getattr(delta, "tool_calls", None) or []:
+                acc = tool_acc.setdefault(tc.index, {"id": None, "name": None, "arguments": ""})
                 if getattr(tc, "id", None):
                     acc["id"] = tc.id
                 fn = getattr(tc, "function", None)
@@ -229,9 +226,7 @@ class OpenAICompatAdapter(Adapter):
             except json.JSONDecodeError:
                 args = {"_raw": raw_args}
             yield StreamChunk(
-                delta_tool_call=ToolCall(
-                    id=acc["id"], name=acc["name"], arguments=args
-                )
+                delta_tool_call=ToolCall(id=acc["id"], name=acc["name"], arguments=args)
             )
 
 
@@ -257,23 +252,39 @@ class OpenAIResponsesAdapter(Adapter):
         out: list[dict] = []
         for message in messages:
             if message.role == "tool":
-                out.append({"type": "function_call_output", "call_id": message.tool_call_id, "output": message.content})
+                out.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id,
+                        "output": message.content,
+                    }
+                )
                 continue
             if message.tool_calls:
                 for call in message.tool_calls:
-                    out.append({
-                        "type": "function_call",
-                        "call_id": call.id,
-                        "name": call.name,
-                        "arguments": json.dumps(call.arguments, ensure_ascii=False),
-                    })
+                    out.append(
+                        {
+                            "type": "function_call",
+                            "call_id": call.id,
+                            "name": call.name,
+                            "arguments": json.dumps(call.arguments, ensure_ascii=False),
+                        }
+                    )
             if message.content or not message.tool_calls:
                 out.append({"role": message.role, "content": message.content})
         return out
 
     @staticmethod
     def _tools(tools: list[Tool]) -> list[dict]:
-        return [{"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters} for t in tools]
+        return [
+            {
+                "type": "function",
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.parameters,
+            }
+            for t in tools
+        ]
 
     @staticmethod
     def _parse(response) -> ChatResponse:
@@ -286,11 +297,13 @@ class OpenAIResponsesAdapter(Adapter):
                 args = json.loads(getattr(item, "arguments", "") or "{}")
             except json.JSONDecodeError:
                 args = {"_raw": getattr(item, "arguments", "")}
-            calls.append(ToolCall(
-                id=getattr(item, "call_id", None) or getattr(item, "id", ""),
-                name=getattr(item, "name", ""),
-                arguments=args,
-            ))
+            calls.append(
+                ToolCall(
+                    id=getattr(item, "call_id", None) or getattr(item, "id", ""),
+                    name=getattr(item, "name", ""),
+                    arguments=args,
+                )
+            )
         usage_obj = getattr(response, "usage", None)
         usage = {}
         if usage_obj:
@@ -300,9 +313,18 @@ class OpenAIResponsesAdapter(Adapter):
             }
         status = getattr(response, "status", "completed")
         reason = "tool_use" if calls else ("stop" if status == "completed" else "other")
-        return ChatResponse(content=content, tool_calls=calls, finish_reason=reason, usage=usage, raw=response)
+        return ChatResponse(
+            content=content, tool_calls=calls, finish_reason=reason, usage=usage, raw=response
+        )
 
-    def chat(self, messages: list[Message], *, tools: list[Tool] | None = None, response_format: dict | None = None, **kwargs) -> ChatResponse:
+    def chat(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[Tool] | None = None,
+        response_format: dict | None = None,
+        **kwargs,
+    ) -> ChatResponse:
         payload = {**self.default_params, **kwargs}
         payload["model"] = self.model
         payload["input"] = self._input(messages)
@@ -316,12 +338,22 @@ class OpenAIResponsesAdapter(Adapter):
             response = self.client.responses.create(**payload)
             return self._parse(response)
         except Exception as error:
-            err = ProviderError(f"OpenAI Responses 端点调用失败 / OpenAI Responses endpoint call failed: {error}")
+            err = ProviderError(
+                f"OpenAI Responses 端点调用失败 / OpenAI Responses endpoint call failed: {error}"
+            )
             err.status_code = getattr(error, "status_code", None)
             raise err from error
 
-    def stream(self, messages: list[Message], *, tools: list[Tool] | None = None, **kwargs) -> Iterator[StreamChunk]:
-        payload = {**self.default_params, **kwargs, "model": self.model, "input": self._input(messages), "stream": True}
+    def stream(
+        self, messages: list[Message], *, tools: list[Tool] | None = None, **kwargs
+    ) -> Iterator[StreamChunk]:
+        payload = {
+            **self.default_params,
+            **kwargs,
+            "model": self.model,
+            "input": self._input(messages),
+            "stream": True,
+        }
         if "max_tokens" in payload:
             payload["max_output_tokens"] = payload.pop("max_tokens")
         if tools:
@@ -335,6 +367,8 @@ class OpenAIResponsesAdapter(Adapter):
                 elif event_type == "response.completed":
                     yield StreamChunk(finish_reason="stop", raw=event)
         except Exception as error:
-            err = ProviderError(f"OpenAI Responses 流式调用失败 / OpenAI Responses stream failed: {error}")
+            err = ProviderError(
+                f"OpenAI Responses 流式调用失败 / OpenAI Responses stream failed: {error}"
+            )
             err.status_code = getattr(error, "status_code", None)
             raise err from error

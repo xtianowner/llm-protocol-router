@@ -9,12 +9,15 @@
 最终请求地址：router 把 base_url 原样交给官方 SDK，SDK 的拼法是：
   1. 主机名转小写，去掉协议默认端口（https 443 / http 80）；路径大小写原样；
   2. 路径末尾没有 / 就补一个（已有的不动，// 原样保留）；
-  3. 接上固定后缀：chat_completions → chat/completions；responses → responses；anthropic → v1/messages。
-**不会自动补 /v1**：OpenAI 两类要把 /v1 写进 base_url；Anthropic 类自己会加 /v1，base_url 不要再带 /v1。
+  3. 接上固定后缀：chat_completions → chat/completions；responses → responses；
+     anthropic → v1/messages。
+**不会自动补 /v1**：OpenAI 两类要把 /v1 写进 base_url；
+Anthropic 类自己会加 /v1，base_url 不要再带 /v1。
 模型列表同样拼法，后缀 models（OpenAI 两类）/ v1/models（Anthropic）。
 
 对拍样例 / conformance vectors: conformance/endpoints.json（Python 与 Node 版共用同一份）。
 """
+
 from __future__ import annotations
 
 from urllib.parse import urlsplit
@@ -30,7 +33,11 @@ TYPE_TO_PROTOCOL: dict[str, tuple[str, str]] = {
 # 别名：部分上层应用使用 openai_chat / openai_responses 命名
 _ALIASES = {"openai_chat": "chat_completions", "openai_responses": "responses"}
 
-CHAT_SUFFIX = {"chat_completions": "chat/completions", "responses": "responses", "anthropic": "v1/messages"}
+CHAT_SUFFIX = {
+    "chat_completions": "chat/completions",
+    "responses": "responses",
+    "anthropic": "v1/messages",
+}
 MODELS_SUFFIX = {"chat_completions": "models", "responses": "models", "anthropic": "v1/models"}
 DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -60,7 +67,14 @@ def _base(base_url: object) -> str | None:
         return None
     scheme = parts.scheme.lower()
     host = (parts.hostname or "").lower()
-    if scheme not in DEFAULT_PORTS or not host or parts.query or parts.fragment or parts.username or parts.password:
+    if (
+        scheme not in DEFAULT_PORTS
+        or not host
+        or parts.query
+        or parts.fragment
+        or parts.username
+        or parts.password
+    ):
         return None
     if ":" in host:  # IPv6 字面量
         host = f"[{host}]"
@@ -83,7 +97,9 @@ def resolve_endpoint(api_type: object, base_url: object, kind: str = "chat") -> 
         return base + CHAT_SUFFIX[t]
     if kind == "models":
         return base + MODELS_SUFFIX[t]
-    raise ValueError(f"kind 只能是 'chat' 或 'models'，收到 {kind!r} / kind must be 'chat' or 'models'")
+    raise ValueError(
+        f"kind 只能是 'chat' 或 'models'，收到 {kind!r} / kind must be 'chat' or 'models'"
+    )
 
 
 def origin_of(base_url: object) -> tuple[str, str, int] | None:

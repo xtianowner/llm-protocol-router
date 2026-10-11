@@ -42,9 +42,12 @@ def test_responses_payload_and_text(monkeypatch):
             self.responses = api
 
     import openai
+
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     adapter = OpenAIResponsesAdapter(_provider(), "demo", {"max_tokens": 100})
-    result = adapter.chat([Message(role="system", content="sys"), Message(role="user", content="hi")])
+    result = adapter.chat(
+        [Message(role="system", content="sys"), Message(role="user", content="hi")]
+    )
     assert result.content == "hello"
     assert result.usage == {"input_tokens": 3, "output_tokens": 2}
     assert api.payload["model"] == "demo"
@@ -56,7 +59,11 @@ def test_responses_payload_and_text(monkeypatch):
 def test_responses_tools_and_function_call_parse(monkeypatch):
     response = SimpleNamespace(
         output_text="",
-        output=[SimpleNamespace(type="function_call", call_id="call-1", name="lookup", arguments='{"q":"x"}')],
+        output=[
+            SimpleNamespace(
+                type="function_call", call_id="call-1", name="lookup", arguments='{"q":"x"}'
+            )
+        ],
         status="completed",
         usage=None,
     )
@@ -67,6 +74,7 @@ def test_responses_tools_and_function_call_parse(monkeypatch):
             self.responses = api
 
     import openai
+
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     adapter = OpenAIResponsesAdapter(_provider(), "demo", {})
     result = adapter.chat(
@@ -74,4 +82,11 @@ def test_responses_tools_and_function_call_parse(monkeypatch):
         tools=[Tool(name="lookup", description="look up", parameters={"type": "object"})],
     )
     assert result.tool_calls[0].arguments == {"q": "x"}
-    assert api.payload["tools"] == [{"type": "function", "name": "lookup", "description": "look up", "parameters": {"type": "object"}}]
+    assert api.payload["tools"] == [
+        {
+            "type": "function",
+            "name": "lookup",
+            "description": "look up",
+            "parameters": {"type": "object"},
+        }
+    ]
