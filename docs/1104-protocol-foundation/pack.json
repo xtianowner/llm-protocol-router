@@ -1,0 +1,246 @@
+[
+  {
+    "id": "llm-protocol-router@0.4.1-bridge.2",
+    "name": "llm-protocol-router",
+    "version": "0.4.1-bridge.2",
+    "size": 94854,
+    "unpackedSize": 324969,
+    "shasum": "ba570f2afb1e6e4f21d93930737959248147f49a",
+    "integrity": "sha512-czhRPoBdRqbA9KQG3m9QRsO73YXTpoyg7/hZoneVFJp9p9NIvKyQepwo3sgjr+h7Yupg8hEyKAzZjGyA4fEHyg==",
+    "filename": "llm-protocol-router-0.4.1-bridge.2.tgz",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1061,
+        "mode": 420
+      },
+      {
+        "path": "README.md",
+        "size": 19776,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/anthropic.d.ts",
+        "size": 801,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/anthropic.js",
+        "size": 6677,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/base.d.ts",
+        "size": 578,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/base.js",
+        "size": 468,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/index.d.ts",
+        "size": 462,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/index.js",
+        "size": 714,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/openai-chat.d.ts",
+        "size": 903,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/openai-chat.js",
+        "size": 5543,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/openai-responses.d.ts",
+        "size": 697,
+        "mode": 420
+      },
+      {
+        "path": "dist/adapters/openai-responses.js",
+        "size": 4912,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/history.d.ts",
+        "size": 1726,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/history.js",
+        "size": 6411,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/index.d.ts",
+        "size": 681,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/index.js",
+        "size": 15601,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/replay.d.ts",
+        "size": 940,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/replay.js",
+        "size": 8969,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/request.d.ts",
+        "size": 550,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/request.js",
+        "size": 17826,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/upstream.d.ts",
+        "size": 545,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/upstream.js",
+        "size": 12252,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/validation.d.ts",
+        "size": 1423,
+        "mode": 420
+      },
+      {
+        "path": "dist/bridge/validation.js",
+        "size": 3940,
+        "mode": 420
+      },
+      {
+        "path": "dist/check.d.ts",
+        "size": 2350,
+        "mode": 420
+      },
+      {
+        "path": "dist/check.js",
+        "size": 14504,
+        "mode": 420
+      },
+      {
+        "path": "dist/client.d.ts",
+        "size": 908,
+        "mode": 420
+      },
+      {
+        "path": "dist/client.js",
+        "size": 1040,
+        "mode": 420
+      },
+      {
+        "path": "dist/config.d.ts",
+        "size": 1517,
+        "mode": 420
+      },
+      {
+        "path": "dist/config.js",
+        "size": 8162,
+        "mode": 420
+      },
+      {
+        "path": "dist/discovery.d.ts",
+        "size": 2302,
+        "mode": 420
+      },
+      {
+        "path": "dist/discovery.js",
+        "size": 10551,
+        "mode": 420
+      },
+      {
+        "path": "dist/endpoints.d.ts",
+        "size": 1400,
+        "mode": 420
+      },
+      {
+        "path": "dist/endpoints.js",
+        "size": 4607,
+        "mode": 420
+      },
+      {
+        "path": "dist/errors.d.ts",
+        "size": 613,
+        "mode": 420
+      },
+      {
+        "path": "dist/errors.js",
+        "size": 670,
+        "mode": 420
+      },
+      {
+        "path": "dist/http.d.ts",
+        "size": 1244,
+        "mode": 420
+      },
+      {
+        "path": "dist/http.js",
+        "size": 3387,
+        "mode": 420
+      },
+      {
+        "path": "dist/index.d.ts",
+        "size": 1273,
+        "mode": 420
+      },
+      {
+        "path": "dist/index.js",
+        "size": 791,
+        "mode": 420
+      },
+      {
+        "path": "dist/protocol-discovery-standalone.mjs",
+        "size": 144498,
+        "mode": 420
+      },
+      {
+        "path": "dist/reasoning.d.ts",
+        "size": 1190,
+        "mode": 420
+      },
+      {
+        "path": "dist/reasoning.js",
+        "size": 7313,
+        "mode": 420
+      },
+      {
+        "path": "dist/types.d.ts",
+        "size": 1610,
+        "mode": 420
+      },
+      {
+        "path": "dist/types.js",
+        "size": 11,
+        "mode": 420
+      },
+      {
+        "path": "package.json",
+        "size": 1572,
+        "mode": 420
+      }
+    ],
+    "entryCount": 46,
+    "bundled": []
+  }
+]

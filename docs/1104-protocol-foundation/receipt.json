@@ -1,0 +1,25 @@
+{
+  "checkedAt": "2026-11-04T05:19:11.786Z",
+  "version": "0.4.1-bridge.2",
+  "source": "/Users/tian/Documents/00-Tian/00-Tian-Project/llm-protocol-router/js/src/discovery.ts",
+  "tarball": {
+    "file": "/Users/tian/Documents/00-Tian/00-Tian-Project/llm-protocol-router/js/llm-protocol-router-0.4.1-bridge.2.tgz",
+    "sha256": "4142810ebddbbca25a9512cbb155ea1d1691e6ff497f810a183773118be68623"
+  },
+  "standalone": {
+    "file": "/Users/tian/Documents/00-Tian/00-Tian-Project/llm-protocol-router/js/dist/protocol-discovery-standalone.mjs",
+    "sha256": "09e5d3867ce569c7517444b862d6c03d086902474f838fc378a9d3606068d6a6",
+    "bytes": 144498,
+    "noNodeModules": true,
+    "isolatedImport": true,
+    "fixturePassed": true
+  },
+  "tests": {
+    "total": 207,
+    "passed": 207,
+    "failed": 0,
+    "skipped": 0
+  },
+  "realExternalModelCalled": false,
+  "realCredentialsUsed": false
+}
